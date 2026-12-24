@@ -623,7 +623,7 @@ function openBookDetail(id){
   const b=book(id);if(!b)return;const p=progress(b),ch=b.chapters||[],dn=doneDate(b),ee=expectedEnd(b),pe=plannedEnd(b);
   const eeTxt=ee==null?'-':ee==='nodata'?'기록이 쌓이면 계산돼요':ee==='stalled'?'최근 4주 진도 없음':fmtYMD(ee);
   const rows=ch.length?ch.map(c=>{const st=p>=c.to?'완료':p>=c.from?'진행 중':'예정';const pc=Math.max(0,Math.min(c.to,p)-c.from+1),n=c.to-c.from+1;
-    return `<tr><td>${esc(c.name)}</td><td class="num">${fmtRange(b,c.from-1,c.to)}</td><td><div class="rate"><div class="pbar"><i style="width:${Math.round(pc/n*100)}%"></i></div></div></td><td>${st}</td></tr>`}).join(''):'<p style="color:var(--muted);margin:0">단원을 등록하면 여기에 단원별 진도가 나와요. «수정»에서 단원을 추가해 주세요.</p>';
+    return `<tr><td>${esc(c.name)}</td><td class="num">${fmtRange(b,c.from-1,c.to)}</td><td><div class="rate"><div class="pbar"><i style="width:${Math.round(pc/n*100)}%;background:${subj(b.subjectId).color}"></i></div></div></td><td>${st}</td></tr>`}).join(''):'<p style="color:var(--muted);margin:0">단원을 등록하면 여기에 단원별 진도가 나와요. «수정»에서 단원을 추가해 주세요.</p>';
   openModal(`${b.name} · 상세`,`
     <div class="minfo"><span class="dot" style="background:${subj(b.subjectId).color}"></span>${esc(subj(b.subjectId).name)} · 진도 ${p} / ${b.total} ${esc(b.unit)} (${Math.round(p/b.total*100)}%)</div>
     <dl class="kv"><dt>다음 시작</dt><dd>${p<b.total?uN(b,p+1)+'부터':'없음 (끝까지 왔어요)'}</dd>
