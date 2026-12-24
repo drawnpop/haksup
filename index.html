@@ -64,6 +64,7 @@ main{max-width:1500px;margin:0 auto;padding:18px 20px 60px}
 .trec .chk{display:flex;align-items:center;gap:4px;color:var(--text);font-size:13px;cursor:pointer}
 .trec .chk input{width:16px;height:16px;margin:0}
 .trec .done{display:flex;align-items:center;gap:3px;font-size:12.5px}
+.trec .chk,.trec .done{white-space:nowrap}
 .trec .done input{width:48px;padding:3px 5px;font-size:13px;margin:0;text-align:right}
 .und{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:6px}
 .und button{padding:3px 0;font-size:11.5px;border-radius:6px;color:var(--muted)}
@@ -167,6 +168,7 @@ table.t td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:no
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#1f2328;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60;max-width:90vw}
 #toast.on{opacity:1}
 
+.flow{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 10px;font-size:13.5px}.flow span{background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px 11px;color:#374151}.flow .hint{border:none;background:none;padding:4px 0;color:var(--muted)}.bsum{display:flex;gap:6px;flex-wrap:wrap;margin:-6px 0 12px}.bchip{font-size:13px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--c);border-radius:8px;padding:4px 9px}.bchip b{font-weight:700}
 @media (max-width:1180px){
   .days{grid-template-columns:1fr}
   .day{min-height:0}
@@ -200,6 +202,12 @@ table.t td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:no
   .cell{min-height:0;height:var(--ph,30mm);overflow:hidden;cursor:default}
   .cell.sel{box-shadow:none}
   .chip{font-size:11px}
+  body[data-print=week] .days{grid-template-columns:repeat(7,minmax(0,1fr))!important}
+  body[data-print=week] .day{min-height:0;padding:5px}
+  body[data-print=week] .day .tasks{display:block!important}
+  body[data-print=week] .flow,body[data-print=week] .bsum,body[data-print=week] .und,body[data-print=week] .day .add,body[data-print=week] .tmemo{display:none!important}
+  body[data-print=week] .printtitle{display:block}
+  body[data-print=week] .task{break-inside:avoid}
 }
 </style>
 </head>
@@ -315,6 +323,7 @@ function reflow(t){
   S.tasks=S.tasks.filter(x=>x.to>x.from);
 }
 function doneDate(b){
+  if(b.finishedOn)return b.finishedOn;
   if(progress(b)<b.total)return null;
   let s=b.startDone||0;
   for(const t of bTasks(b.id)){s+=(t.done||0);if(s>=b.total)return t.date}
@@ -397,14 +406,20 @@ function vWeek(){
       <button class="primary" data-act="auto">교재 일정대로 자동 배정</button>
       <button data-act="copy">지난주 계획 복사</button>
       <button data-act="carryAll" ${pend?'':'disabled'}>밀린 학습 이월${pend?` (${pend}건)`:''}</button>
+      <button data-act="printWeek">인쇄 (A4 가로)</button>
     </div></div>
-    <div class="summary"><span>이번 주 계획<b>${wt.length}건</b></span><span>신규<b>${nNew}</b></span><span>이월분<b>${nCar}</b></span><span>완료<b>${nDone}</b></span><span>지난 날 미완료<b>${nMiss}</b></span></div>
+    <div class="printtitle">${d0.getFullYear()}년 ${fmtMD(ws)}~${fmtMD(we)} 주간 학습 계획${S.settings.child?' — '+esc(S.settings.child):''}</div>
+    <div class="flow"><span>① 교재 일정대로 자동 배정</span><span>② 실제 완료 분량 · 이해도 기록</span><span>③ 못 한 분량은 이월로 넘기기</span><span class="hint">완료 체크와 이해도는 따로 기록해요</span></div>
+    <div class="summary"><span>신규 계획<b>${nNew}건</b></span><span>이월분<b>${nCar}건</b></span><span>완료<b>${nDone} / ${wt.length}건</b></span><span>지난 날 미완료<b>${nMiss}건</b></span></div>
+    <div class="bsum">${bookSum(wt)}</div>
     <div class="days">${days.map((d,i)=>{
       const ts=wt.filter(t=>t.date===d).sort(byDate);
       return `<section class="day ${d===T?'today':''}"><h4>${DOW[i]}요일 <span>${fmtMD(d)}${d===T?' 오늘':''}</span></h4>
         <div class="tasks">${ts.map(card).join('')}</div>
         <button class="add" data-act="addTask" data-date="${d}">+ 추가</button></section>`}).join('')}</div>`;
 }
+function bookSum(wt){const m=new Map();for(const t of wt){const b=book(t.bookId);if(!b)continue;if(!m.has(b.id))m.set(b.id,{b,n:0,c:0});const o=m.get(b.id);if(t.kind==='carry')o.c+=amt(t);else o.n+=amt(t)}
+  return [...m.values()].map(o=>`<span class="bchip" style="--c:${subj(o.b.subjectId).color}"><b>${esc(o.b.name)}</b> 신규 ${uN(o.b,o.n)}${o.c?` · 이월 ${uN(o.b,o.c)}`:''} · 합계 ${uN(o.b,o.n+o.c)}</span>`).join('')||'<span style="color:var(--muted)">이번 주 계획이 없어요</span>'}
 function welcome(){
   return `<div class="empty"><h3>아직 등록된 교재가 없어요</h3>
     <p>교재를 먼저 등록하면, 요일별 분량에 맞춰 주간 계획이 자동으로 채워져요.</p>
@@ -551,7 +566,7 @@ function vBooks(){
         ${pendAmt?`<dt>이월 대기</dt><dd class="late">${uN(b,pendAmt)}</dd>`:''}
         <dt>단원</dt><dd>${b.chapters?.length?b.chapters.length+'개 등록':'<span style="color:var(--muted)">등록 안 함</span>'}</dd>
       </dl>
-      <div style="margin-top:12px;text-align:right"><button data-act="editBook" data-id="${b.id}">수정</button></div></div>`}).join('')}</div>`}`;
+      <div style="margin-top:12px;text-align:right"><button data-act="bookDetail" data-id="${b.id}">상세</button> <button data-act="editBook" data-id="${b.id}">수정</button></div></div>`}).join('')}</div>`}`;
 }
 function openBook(id){
   const b=id?book(id):null;
@@ -565,12 +580,12 @@ function openBook(id){
     <div class="grid2"><label>진도 단위<select id="b-unit">${UNITS.map(u=>`<option ${u===v.unit?'selected':''}>${u}</option>`).join('')}<option value="__c" ${custom?'selected':''}>직접 입력</option></select></label>
       <label id="b-ucl" ${custom?'':'hidden'}>단위 이름<input id="b-uc" value="${custom?esc(v.unit):''}" placeholder="예: 장, 레슨"></label></div>
     <div class="grid2"><label>전체 분량<input type="number" id="b-total" min="1" inputmode="numeric" value="${v.total}"></label>
-      <label>시작 전에 이미 끝낸 분량<input type="number" id="b-sd" min="0" inputmode="numeric" value="${v.startDone||0}"></label></div>
+      <label>${b?'현재까지 끝낸 분량 (기록과 함께 계산)':'시작 전에 이미 끝낸 분량'}<input type="number" id="b-sd" min="0" inputmode="numeric" value="${b?progress(b):(v.startDone||0)}"></label></div>
     <label>학습 시작일 (계획상 완독일 계산 기준)<input type="date" id="b-date" value="${v.startDate||today()}"></label>
     <div class="field"><span>요일별 분량 (0이면 그 요일은 안 함)</span><div class="grid7" style="margin:6px 0 12px">${DOW.map((w,i)=>`<label>${w}<input type="number" min="0" inputmode="numeric" class="b-s" value="${+v.schedule[i]||0}"></label>`).join('')}</div></div>
     <div class="field"><span>단원별 범위 (선택 — 어려운 단원 분석에 쓰여요)</span><div id="b-ch" style="margin-top:6px">${(v.chapters||[]).map(chRow).join('')}</div>
       <button id="b-chadd" style="font-size:13px">+ 단원 추가</button></div>
-    ${b?`<label style="display:flex;gap:6px;align-items:center;color:var(--text);font-size:14px;margin-top:14px"><input type="checkbox" id="b-pause" style="width:auto;margin:0" ${v.paused?'checked':''}>학습 중단 (자동 배정에서 빼고, 기록은 그대로 둠)</label>`:''}
+    ${b?`<label style="display:flex;gap:6px;align-items:center;color:var(--text);font-size:14px;margin-top:14px"><input type="checkbox" id="b-pause" style="width:auto;margin:0" ${v.paused?'checked':''}>학습 중단 (자동 배정에서 빼고, 기록은 그대로 둠)</label><label style="display:flex;gap:6px;align-items:center;color:var(--text);font-size:14px;margin-top:8px"><input type="checkbox" id="b-fin" style="width:auto;margin:0" ${v.finishedOn?'checked':''}>완독 처리 (완료일을 기록해요)</label>`:''}
     <div class="mfoot">${b?'<button class="danger ghost" id="b-del">삭제</button>':''}<span class="sp"></span><button class="ghost" id="b-cancel">취소</button><button class="primary" id="b-save">${b?'저장':'등록'}</button></div>`,
   body=>{
     const $=q=>body.querySelector(q);
@@ -589,16 +604,34 @@ function openBook(id){
       if(!name){toast('교재명을 넣어 주세요');return}
       if(!(total>0)){toast('전체 분량을 넣어 주세요');return}
       if(!unit){toast('진도 단위 이름을 넣어 주세요');return}
-      const sd=Math.max(0,Math.min(total,parseInt($('#b-sd').value)||0));
+      const curV=Math.max(0,Math.min(total,parseInt($('#b-sd').value)||0));
+      const recSum=b?S.tasks.filter(t=>t.bookId===b.id).reduce((a,t)=>a+(t.done||0),0):0;
+      const sd=b?Math.max(0,curV-recSum):curV;
       const chapters=[...body.querySelectorAll('.chrow')].map(r=>({name:r.querySelector('.c-n').value.trim(),from:parseInt(r.querySelector('.c-f').value),to:parseInt(r.querySelector('.c-t').value)})).filter(c=>c.name&&c.from>0&&c.to>=c.from);
       const o=b||{id:uid(),createdAt:today()};
       Object.assign(o,{subjectId:$('#b-sub').value,name,unit,total,startDone:sd,startDate:$('#b-date').value||today(),
         schedule:[...body.querySelectorAll('.b-s')].map(i=>Math.max(0,parseInt(i.value)||0)),chapters});
       const pz=$('#b-pause');if(pz)o.paused=pz.checked;
+      const fz=$('#b-fin');if(fz){if(fz.checked)o.finishedOn=o.finishedOn||today();else delete o.finishedOn}
       if(!b)S.books.push(o);
       save();closeModal();render();toast(b?'저장했어요':'등록했어요. 주간 화면에서 «자동 배정»을 눌러 보세요');
     };
   });
+}
+
+function openBookDetail(id){
+  const b=book(id);if(!b)return;const p=progress(b),ch=b.chapters||[],dn=doneDate(b),ee=expectedEnd(b),pe=plannedEnd(b);
+  const eeTxt=ee==null?'-':ee==='nodata'?'기록이 쌓이면 계산돼요':ee==='stalled'?'최근 4주 진도 없음':fmtYMD(ee);
+  const rows=ch.length?ch.map(c=>{const st=p>=c.to?'완료':p>=c.from?'진행 중':'예정';const pc=Math.max(0,Math.min(c.to,p)-c.from+1),n=c.to-c.from+1;
+    return `<tr><td>${esc(c.name)}</td><td class="num">${fmtRange(b,c.from-1,c.to)}</td><td><div class="rate"><div class="pbar"><i style="width:${Math.round(pc/n*100)}%"></i></div></div></td><td>${st}</td></tr>`}).join(''):'<p style="color:var(--muted);margin:0">단원을 등록하면 여기에 단원별 진도가 나와요. «수정»에서 단원을 추가해 주세요.</p>';
+  openModal(`${b.name} · 상세`,`
+    <div class="minfo"><span class="dot" style="background:${subj(b.subjectId).color}"></span>${esc(subj(b.subjectId).name)} · 진도 ${p} / ${b.total} ${esc(b.unit)} (${Math.round(p/b.total*100)}%)</div>
+    <dl class="kv"><dt>다음 시작</dt><dd>${p<b.total?uN(b,p+1)+'부터':'없음 (끝까지 왔어요)'}</dd>
+      <dt>계획상 완독</dt><dd>${pe?fmtYMD(pe):'-'}</dd>
+      <dt>실제 속도 예상</dt><dd>${eeTxt}</dd>
+      <dt>실제 완료일</dt><dd>${dn?fmtYMD(dn):'-'}</dd></dl>
+    <h5>단원별 진도</h5><div class="tablewrap"><table class="t"><tr><th>단원</th><th class="num">범위</th><th>진행</th><th>상태</th></tr>${rows}</table></div>
+    <div class="mfoot"><span class="sp"></span><button id="d-close">닫기</button></div>`,body=>{body.querySelector('#d-close').onclick=closeModal});
 }
 
 /* ───────── 학습 분석 ───────── */
@@ -613,8 +646,8 @@ function vAna(){
   // 1. 과목별
   const bySub=S.subjects.map(s=>{const ts=inP.filter(t=>book(t.bookId).subjectId===s.id);return{s,ts,done:ts.filter(t=>t.complete).length}}).filter(x=>x.ts.length);
   const p1=`<div class="panel"><h3>과목별 계획 대비 완료</h3><p class="desc">계획한 학습 중 «완료»로 기록한 비율이에요. 이월분도 한 건으로 셉니다.</p><div class="tablewrap"><table class="t">
-    <tr><th>과목</th><th class="num">계획</th><th class="num">완료</th><th>완료율</th></tr>
-    ${bySub.map(x=>`<tr><td><b style="color:${x.s.color}">${esc(x.s.name)}</b></td><td class="num">${x.ts.length}건</td><td class="num">${x.done}건</td><td>${rateBar(x.done/x.ts.length,x.s.color)}</td></tr>`).join('')}</table></div></div>`;
+    <tr><th>과목</th><th class="num">계획</th><th class="num">완료</th><th class="num">미완료</th><th>완료율</th></tr>
+    ${bySub.map(x=>`<tr><td><b style="color:${x.s.color}">${esc(x.s.name)}</b></td><td class="num">${x.ts.length}건</td><td class="num">${x.done}건</td><td class="num">${x.ts.length-x.done}건</td><td>${rateBar(x.done/x.ts.length,x.s.color)}</td></tr>`).join('')}</table></div></div>`;
 
   // 2. 교재별 누락 · 이월
   const pend=pendingCarry();
@@ -630,7 +663,7 @@ function vAna(){
   const p2=`<div class="panel"><h3>교재별 진행 · 반복 누락 · 이월</h3><p class="desc">«최근 연속»은 가장 최근부터 끝내지 못한 계획이 몇 번 이어졌는지예요. 3번 이상 누락되거나 2번 연속이면 «반복 누락»으로 표시해요.</p><div class="tablewrap"><table class="t">
     <tr><th>교재</th><th class="num">계획량</th><th class="num">실제량</th><th>완료율</th><th class="num">누락</th><th class="num">최근 연속</th><th class="num">이월한 양</th><th class="num">이월 대기</th></tr>
     ${bk.map(x=>{const c=subj(x.b.subjectId).color,rep=x.miss>=3||x.streak>=2;
-      return `<tr><td><b style="color:${c}">${esc(subj(x.b.subjectId).name)}</b> ${esc(x.b.name)} ${rep?'<span class="badge miss">반복 누락</span>':''}</td>
+      return `<tr><td><b style="color:${c}">${esc(subj(x.b.subjectId).name)}</b> ${esc(x.b.name)} ${rep?'<span class="badge miss">반복 누락</span>':x.rate>=0.7?'<span class="badge" style="background:#dafbe1;color:#1a7f37">안정적</span>':''}</td>
       <td class="num">${uN(x.b,x.plan)}</td><td class="num">${uN(x.b,x.done)}</td><td>${rateBar(x.rate,c)}</td>
       <td class="num">${x.miss}회</td><td class="num">${x.streak}회</td><td class="num">${x.carried?uN(x.b,x.carried):'-'}</td>
       <td class="num">${x.carryWait+x.carryOpen?`<b class="late">${uN(x.b,x.carryWait+x.carryOpen)}</b>`:'-'}</td></tr>`}).join('')}</table></div></div>`;
@@ -692,7 +725,7 @@ function vAna(){
 function vSet(){
   const nS=S.books.filter(b=>b.sample).length,nR=S.books.length-nS,tR=S.tasks.filter(t=>!t.sample).length,tS=S.tasks.length-tR;
   return `<h2 style="margin-bottom:14px">설정</h2>
-  <div class="panel"><h3>아이 이름</h3><p class="desc">화면 위와 인쇄물 제목에 나와요.</p><input data-act="child" value="${esc(S.settings.child)}" placeholder="예: 서윤" style="max-width:240px"></div>
+  <div class="panel"><h3>아이 이름</h3><p class="desc">화면 위와 인쇄물 제목에 나와요.</p><input data-act="child" value="${esc(S.settings.child)}" placeholder="예: 아이 이름" style="max-width:240px"></div>
   <div class="panel"><h3>과목과 색</h3><p class="desc">월간 달력과 주간 카드의 색이에요. 교재가 쓰고 있는 과목은 지울 수 없어요.</p>
     ${S.subjects.map(s=>`<div class="srow"><input type="color" value="${s.color}" data-act="subColor" data-id="${s.id}"><input type="text" value="${esc(s.name)}" data-act="subName" data-id="${s.id}">
       <button class="ghost danger" data-act="subDel" data-id="${s.id}" ${S.books.some(b=>b.subjectId===s.id)?'disabled title="쓰는 교재가 있어요"':''}>지우기</button></div>`).join('')}
@@ -766,6 +799,8 @@ const ACT={
   print:()=>window.print(),
   addBook:()=>openBook(null),
   editBook:el=>openBook(el.dataset.id),
+  bookDetail:el=>openBookDetail(el.dataset.id),
+  printWeek:()=>{document.body.dataset.print='week';window.print()},
   applySug:el=>{const b=book(el.dataset.id),ns=el.dataset.ns.split(',').map(Number);
     if(!confirm(`«${b.name}»의 요일별 분량을 바꿀까요?\n이미 잡힌 계획은 그대로이고, 다음 자동 배정부터 반영돼요.`))return;
     b.schedule=ns;save();render();toast('요일별 분량을 바꿨어요')},
@@ -791,6 +826,7 @@ const CHG={
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.tagName==='INPUT'||el.tagName==='SELECT')return;const f=ACT[el.dataset.act];if(f){e.preventDefault();f(el,e)}});
 document.addEventListener('change',e=>{const el=e.target,f=el.dataset&&CHG[el.dataset.act];if(f)f(el)});
+window.addEventListener('afterprint',()=>{delete document.body.dataset.print});
 window.addEventListener('storage',e=>{if(e.key===KEY){S=load();render()}});   // 다른 탭에서 바꾸면 같이 갱신
 render();
 </script>
