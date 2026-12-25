@@ -122,7 +122,7 @@ section{margin-top:32px}
 
 /* 교재 상세 · 분석 */
 .back{margin:0 0 10px -8px}
-.kv{display:grid;grid-template-columns:120px 1fr;margin:0;border-top:1px solid var(--line)}
+.kv{display:grid;align-content:start;grid-template-columns:120px 1fr;margin:0;border-top:1px solid var(--line)}
 .kv dt,.kv dd{padding:9px 0;margin:0;border-bottom:1px solid var(--line2)}
 .kv dt{color:var(--mut)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 40px}
@@ -171,6 +171,9 @@ section{margin-top:32px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .grid7{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .grid7 input{text-align:center;padding:8px 0}.grid7 label{text-align:center}
+.pgh{display:flex;justify-content:space-between;align-items:center;margin-top:6px}.pgh h4{margin:8px 0}.pgh b{font-weight:500;font-size:13px}.pgh button{font-size:18px;line-height:1.2}
+.pgr{display:grid;grid-template-columns:26px 1fr auto 1fr auto;gap:8px;align-items:center;margin-bottom:6px}
+.pgr input{text-align:center;padding:8px 4px;font-size:16px}.pgr input:disabled{background:var(--soft);color:var(--off)}.pgr span{color:var(--mut)}
 .chrow{display:grid;grid-template-columns:1fr 62px 62px 32px;gap:5px;margin-bottom:6px}
 .chrow input{padding:7px}.chrow button{padding:0}
 .drow{display:block;width:100%;text-align:left;border:none;border-bottom:1px solid var(--line2);border-radius:0;padding:12px 0}
@@ -267,11 +270,18 @@ const UNITS=['페이지','문제','회차','챕터','지문','차시','단원','
 const UND=[null,{n:'잘 이해함'},{n:'대체로 이해함'},{n:'도움이 필요함'},{n:'다시 학습 필요'}];
 const UNDHEX=[null,'#dde0e4','#aab0b9','#6b7280','#1f2328'];   // 이해도는 무채색 (색은 과목에만)
 const DOW=['월','화','수','목','금','토','일'];
-const DEFAULT_SUBJECTS=[['국어','#e5534b'],['수학','#2f81f7'],['영어','#8957e5'],['사회','#c98a00'],['과학','#2da44e']];
+const EXTRA_SUBJECTS=[['캐츠홈','#e8912d'],['피아노','#3fa796'],['미술','#4fae7c'],['빠띠쉐','#2b8f9e'],['음악줄넘기','#6aa84f']];   // 주간표 띠 색 (예체능은 청록 계열)
+const DEFAULT_SUBJECTS=[EXTRA_SUBJECTS[0],['국어','#e5534b'],['수학','#2f81f7'],['영어','#8957e5'],['사회','#c98a00'],['과학','#2da44e'],...EXTRA_SUBJECTS.slice(1)];
 
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
-function blank(){return {ver:1,settings:{child:''},subjects:DEFAULT_SUBJECTS.map(([n,c])=>({id:uid(),name:n,color:c})),books:[],tasks:[]}}
-function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.ver&&Array.isArray(s.tasks))return s}catch(e){}return blank()}
+function blank(){return {ver:1,subjV:2,settings:{child:''},subjects:DEFAULT_SUBJECTS.map(([n,c])=>({id:uid(),name:n,color:c})),books:[],tasks:[]}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.ver&&Array.isArray(s.tasks)){if(addSubjects(s))try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}return s}}catch(e){}return blank()}
+/* 전에 저장된 데이터에 새 기본 과목을 한 번만 더한다 (나중에 지운 과목은 되살리지 않음) */
+function addSubjects(s){
+  if(s.subjV>=2||!Array.isArray(s.subjects))return false;
+  EXTRA_SUBJECTS.forEach(([n,c],i)=>{if(!s.subjects.some(x=>x.name===n))s.subjects[i?'push':'unshift']({id:uid(),name:n,color:c})});
+  s.subjV=2;return true;
+}
 let S=load();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('저장하지 못했어요: '+e.message)}}
 
@@ -299,8 +309,11 @@ const byDate=(a,b)=>a.date<b.date?-1:a.date>b.date?1:(subjIdx(a)-subjIdx(b))||(a
 function subjIdx(t){const b=book(t.bookId);return b?S.subjects.findIndex(s=>s.id===b.subjectId):99}
 const bTasks=bid=>S.tasks.filter(t=>t.bookId===bid).sort(byDate);
 const weekly=b=>(b.schedule||[]).reduce((a,c)=>a+(+c||0),0);
-function progress(b){let s=b.startDone||0;for(const t of S.tasks)if(t.bookId===b.id)s+=(t.done||0);return Math.max(0,Math.min(b.total,s))}
-function pointer(b){let p=Math.max(b.startDone||0,progress(b));for(const t of S.tasks)if(t.bookId===b.id&&t.to>p)p=t.to;return Math.min(p,b.total)}
+const cap=b=>b.total>0?b.total:Infinity;      // 전체 분량은 전에 넣은 교재에만 있다
+function progress(b){
+  if(!(b.total>0))return S.tasks.reduce((m,t)=>t.bookId===b.id&&t.done>0?Math.max(m,t.from+t.done):m,Math.max(0,b.startDone||0));   // 끝낸 마지막 자리
+  let s=b.startDone||0;for(const t of S.tasks)if(t.bookId===b.id)s+=(t.done||0);return Math.max(0,Math.min(b.total,s))}
+function pointer(b){let p=Math.max(b.startDone||0,progress(b));for(const t of S.tasks)if(t.bookId===b.id&&t.to>p)p=t.to;return Math.min(p,cap(b))}
 function fmtRange(b,from,to){if(to<=from)return '-';const a=from+1,z=to,r=a===z?`${a}`:`${a}~${z}`;return b.unit==='활동'?`${r}번째`:b.unit==='페이지'?`p.${r}`:`${r} ${b.unit}`}
 const uN=(b,n)=>b.unit==='활동'?`${n}번`:b.unit==='페이지'?`${n}쪽`:`${n}${b.unit==='문제'?'문제':' '+b.unit}`;
 const isMiss=t=>!t.complete&&t.date<today();
@@ -327,7 +340,7 @@ function autoAssign(ws){
       const d=addD(ws,i),a0=+b.schedule[i]||0;
       if(!a0||(b.startDate&&d<b.startDate))continue;
       if(S.tasks.some(t=>t.bookId===b.id&&t.date===d&&t.kind==='new'))continue;
-      const a=Math.min(a0,b.total-p);if(a<=0)break;
+      const a=Math.min(a0,cap(b)-p);if(a<=0)break;
       S.tasks.push(newTask(b,d,p,p+a));p+=a;n++;
     }
   }
@@ -341,7 +354,7 @@ function copyPrev(ws){
     const d=addD(t.date,7);
     if(S.tasks.some(x=>x.bookId===b.id&&x.date===d&&x.kind==='new'))continue;
     if(ptr[b.id]==null)ptr[b.id]=pointer(b);
-    const p=ptr[b.id],a=Math.min(amt(t),b.total-p);if(a<=0)continue;
+    const p=ptr[b.id],a=Math.min(amt(t),cap(b)-p);if(a<=0)continue;
     S.tasks.push(newTask(b,d,p,p+a));ptr[b.id]=p+a;n++;
   }
   return n;
@@ -351,23 +364,24 @@ const laterOf=t=>t.kind!=='new'?[]:S.tasks.filter(x=>x.bookId===t.bookId&&x.kind
 function reflow(t){
   const b=book(t.bookId),later=laterOf(t);
   let p=t.to;
-  for(const x of later){const a=amt(x);x.from=p;x.to=Math.min(b.total,p+a);p=x.to}
+  for(const x of later){const a=amt(x);x.from=p;x.to=Math.min(cap(b),p+a);p=x.to}
   S.tasks=S.tasks.filter(x=>x.to>x.from);
 }
 function doneDate(b){
   if(b.finishedOn)return b.finishedOn;
-  if(progress(b)<b.total)return null;
+  if(progress(b)<cap(b))return null;
   let s=b.startDone||0;
   for(const t of bTasks(b.id)){s+=(t.done||0);if(s>=b.total)return t.date}
   return null;
 }
 function plannedEnd(b){
-  if(!weekly(b))return null;
+  if(!weekly(b)||!(b.total>0))return null;
   let p=Math.max(0,b.startDone||0),d=b.startDate||today();
   for(let i=0;i<2000;i++){p+=+b.schedule[dow(d)]||0;if(p>=b.total)return d;d=addD(d,1)}
   return null;
 }
 function expectedEnd(b){
+  if(!(b.total>0))return null;
   const rem=b.total-progress(b);if(rem<=0)return null;
   const T=today(),rec=bTasks(b.id).filter(t=>(t.done||0)>0&&t.date<=T);
   if(!rec.length)return 'nodata';
@@ -475,7 +489,7 @@ function vWeek(){
   if(!S.books.length)return welcome();
   const ws=U.ws,days=[...Array(7)].map((_,i)=>addD(ws,i)),we=days[6],T=today(),cur=wkStart(T);
   const wt=S.tasks.filter(t=>t.date>=ws&&t.date<=we&&book(t.bookId)).sort(byDate);
-  const rows=S.books.filter(b=>wt.some(t=>t.bookId===b.id)||(!b.paused&&!isOver(b)&&progress(b)<b.total))
+  const rows=S.books.filter(b=>wt.some(t=>t.bookId===b.id)||(!b.paused&&!isOver(b)&&progress(b)<cap(b)))
     .sort((a,b)=>S.subjects.findIndex(s=>s.id===a.subjectId)-S.subjects.findIndex(s=>s.id===b.subjectId));
   const wait=pendingCarry().filter(t=>t.date<=we).sort(byDate),put=wt.filter(t=>t.kind==='carry');
   const n=k=>wt.filter(t=>st3(t)===k).length,y=pd(ws).getFullYear();
@@ -524,7 +538,7 @@ function applySchedule(b,ns,now){
   b.schedule=ns;b.adjustedAt=today();
   if(now){
     const f=S.tasks.filter(t=>t.bookId===b.id&&t.kind==='new'&&t.date>=today()&&t.done==null&&!t.complete).sort(byDate);
-    if(f.length){let p=f[0].from;for(const t of f){const a=Math.min(amt(t),ns[dow(t.date)]);t.from=p;t.to=Math.min(b.total,p+a);p=t.to}
+    if(f.length){let p=f[0].from;for(const t of f){const a=Math.min(amt(t),ns[dow(t.date)]);t.from=p;t.to=Math.min(cap(b),p+a);p=t.to}
       S.tasks=S.tasks.filter(t=>t.to>t.from)}
   }
   save();
@@ -556,13 +570,13 @@ function openTaskEdit(id){
     const $=q=>body.querySelector(q),val=()=>Math.max(1,parseInt($('#f-amt').value)||1),setC=v=>{body.querySelector(`input[name=cp][value="${v}"]`).checked=true};
     bindSteps(body);
     const show=()=>{
-      const to=Math.min(b.total,t.from+val()),ch=to!==t.to,re=body.querySelector('input[name=rf]:checked').value==='1';
+      const to=Math.min(cap(b),t.from+val()),ch=to!==t.to,re=body.querySelector('input[name=rf]:checked').value==='1';
       $('#f-rl').textContent=ch?'변경된 범위':'범위';$('#f-range').textContent=fmtRange(b,t.from,to);
       $('#f-re').hidden=!ch||!later.length;
       if(!isNew)return;
       const nx=later.length&&!(ch&&re)?later[0].from:to;
-      $('#f-next').textContent=nx>=b.total?'없음 (교재 끝)':fmtRange(b,nx,nx+1);
-      if(re){let p=to;$('#f-prev').textContent=later.slice(0,4).map(x=>{const z=Math.min(b.total,p+amt(x)),r=z>p?`${fmtMDW(x.date)} ${fmtRange(b,p,z)}`:'';p=z;return r}).filter(Boolean).join(', ')+(later.length>4?' …':'')}
+      $('#f-next').textContent=nx>=cap(b)?'없음 (교재 끝)':fmtRange(b,nx,nx+1);
+      if(re){let p=to;$('#f-prev').textContent=later.slice(0,4).map(x=>{const z=Math.min(cap(b),p+amt(x)),r=z>p?`${fmtMDW(x.date)} ${fmtRange(b,p,z)}`:'';p=z;return r}).filter(Boolean).join(', ')+(later.length>4?' …':'')}
       else $('#f-prev').textContent=to<later[0]?.from?`${fmtRange(b,to,later[0].from)}은 계획에서 빠져요.`:to>later[0]?.from?`${fmtRange(b,later[0].from,to)}은 뒤 계획과 겹쳐요.`:'뒤 계획은 그대로예요.';
     };
     $('#f-amt').addEventListener('input',show);body.querySelectorAll('input[name=rf]').forEach(i=>i.onchange=show);show();
@@ -571,7 +585,7 @@ function openTaskEdit(id){
     body.querySelectorAll('input[name=und]').forEach(i=>i.onchange=()=>{if(i.checked)body.querySelectorAll('input[name=und]').forEach(o=>{if(o!==i)o.checked=false})});
     $('#f-save').onclick=()=>{
       const t=task(id);if(!t){closeModal();render();return}
-      const to=Math.min(b.total,t.from+val());
+      const to=Math.min(cap(b),t.from+val());
       if(!fixed&&to!==t.to){t.to=to;if(body.querySelector('input[name=rf]:checked').value==='1')reflow(t)}
       if($('#f-date').value)t.date=$('#f-date').value;
       const dv=$('#f-done').value;t.done=dv===''?null:Math.max(0,parseInt(dv)||0);
@@ -598,11 +612,11 @@ function openTaskAdd(date,bid){
     <div class="mf"><span class="sp"></span><button id="a-cancel">취소</button><button class="primary big" id="a-save">추가</button></div>`,
   body=>{
     const $=q=>body.querySelector(q);bindSteps(body);
-    const hint=()=>{const b=book($('#a-book').value),f=(+$('#a-from').value||1)-1;$('#a-hint').textContent=f>=b.total?'교재 끝을 넘었어요':fmtRange(b,f,Math.min(b.total,f+(+$('#a-amt').value||1)))};
-    const sync=()=>{const b=book($('#a-book').value);$('#a-amt').value=(+b.schedule?.[dow(date)])||Math.max(0,...(b.schedule||[]))||1;$('#a-from').value=Math.min(b.total,pointer(b)+1);$('#a-u1').textContent=$('#a-u2').textContent=uName(b);hint()};
+    const hint=()=>{const b=book($('#a-book').value),f=(+$('#a-from').value||1)-1;$('#a-hint').textContent=f>=cap(b)?'교재 끝을 넘었어요':fmtRange(b,f,Math.min(cap(b),f+(+$('#a-amt').value||1)))};
+    const sync=()=>{const b=book($('#a-book').value);$('#a-amt').value=(+b.schedule?.[dow(date)])||Math.max(0,...(b.schedule||[]))||1;$('#a-from').value=Math.min(cap(b),pointer(b)+1);$('#a-u1').textContent=$('#a-u2').textContent=uName(b);hint()};
     $('#a-book').onchange=sync;$('#a-amt').addEventListener('input',hint);$('#a-from').addEventListener('input',hint);sync();
     $('#a-cancel').onclick=closeModal;
-    $('#a-save').onclick=()=>{const b=book($('#a-book').value),f=Math.max(0,(+$('#a-from').value||1)-1),to=Math.min(b.total,f+Math.max(1,+$('#a-amt').value||1));
+    $('#a-save').onclick=()=>{const b=book($('#a-book').value),f=Math.max(0,(+$('#a-from').value||1)-1),to=Math.min(cap(b),f+Math.max(1,+$('#a-amt').value||1));
       if(to<=f){toast('교재 끝을 넘었어요. 시작을 확인해 주세요');return}
       S.tasks.push(newTask(b,date,f,to));save();closeModal();render();toast('추가했어요')};
   });
@@ -637,16 +651,19 @@ function openDay(d){
 const bState=b=>doneDate(b)?'완독':b.paused?'중단':'진행 중';
 const bBadge=b=>`<span class="tag ${bState(b)==='진행 중'?'':'on'}">${bState(b)}</span>`;
 const pct1=b=>(progress(b)/b.total*100).toFixed(1).replace(/\.0$/,'');
-const nextTxt=b=>{const p=progress(b);return doneDate(b)||p>=b.total?'–':fmtRange(b,p,p+1)};
+const nextTxt=b=>{
+  if(!(b.total>0)&&!doneDate(b)){const t=bTasks(b.id).find(t=>!t.complete&&!t.carriedTo&&!t.dropped&&left(t)>0),x=t?t.from+(t.done||0):pointer(b);return fmtRange(b,x,x+1)}
+  const p=progress(b);return doneDate(b)||p>=b.total?'–':fmtRange(b,p,p+1)};
 function vBooks(){
   if(U.book&&book(U.book))return vBook(book(U.book));
   const rank=b=>({'진행 중':0,'중단':1,'완독':2}[bState(b)]);
   const list=[...S.books].sort((a,b)=>rank(a)-rank(b)||(S.subjects.findIndex(s=>s.id===a.subjectId)-S.subjects.findIndex(s=>s.id===b.subjectId)));
   if(!list.length)return welcome();
+  const tot=list.some(b=>b.total>0);            // 전체 분량이 있는 교재가 없으면 진도율 칸도 없다
   return `<div class="bar"><h1>교재 관리</h1><button class="primary big" data-act="addBook">교재 등록</button></div>
-  <table class="t"><thead><tr><th>과목 · 교재</th><th class="n hm">전체</th><th class="n hm">현재 완료</th><th style="width:26%">진도율</th><th class="n">다음 시작</th><th class="n">상태</th></tr></thead><tbody>
-  ${list.map(b=>{const s=subj(b.subjectId);return `<tr class="go" data-act="bookOpen" data-id="${b.id}"><td><div class="nm"><i class="dot" style="--c:${s.color}"></i><span><button class="linkish" data-act="bookOpen" data-id="${b.id}">${esc(s.name)} · ${esc(b.name)}</button>${b.sample?' <span class="tag">예시</span>':''}<small class="sm mut">${uN(b,progress(b))} / ${uN(b,b.total)}</small></span></div></td>
-    <td class="n hm">${uN(b,b.total)}</td><td class="n hm">${uN(b,progress(b))}</td><td><div class="rate"><div class="pb hm" style="--c:${s.color}"><i style="width:${pct1(b)}%"></i></div><b>${pct1(b)}%</b></div></td><td class="n">${nextTxt(b)}</td><td class="n">${bBadge(b)}</td></tr>`}).join('')}</tbody></table>`;
+  <table class="t"><thead><tr><th>과목 · 교재</th>${tot?'<th class="n hm">전체</th>':''}<th class="n hm">현재 완료</th>${tot?'<th style="width:26%">진도율</th>':''}<th class="n">다음 시작</th><th class="n">상태</th></tr></thead><tbody>
+  ${list.map(b=>{const s=subj(b.subjectId);return `<tr class="go" data-act="bookOpen" data-id="${b.id}"><td><div class="nm"><i class="dot" style="--c:${s.color}"></i><span><button class="linkish" data-act="bookOpen" data-id="${b.id}">${esc(s.name)} · ${esc(b.name)}</button>${b.sample?' <span class="tag">예시</span>':''}<small class="sm mut">${b.total>0?`${uN(b,progress(b))} / ${uN(b,b.total)}`:progress(b)?uN(b,progress(b)):''}</small></span></div></td>
+    ${tot?`<td class="n hm">${b.total>0?uN(b,b.total):''}</td>`:''}<td class="n hm">${b.total>0||progress(b)?uN(b,progress(b)):'–'}</td>${tot?`<td>${b.total>0?`<div class="rate"><div class="pb hm" style="--c:${s.color}"><i style="width:${pct1(b)}%"></i></div><b>${pct1(b)}%</b></div>`:''}</td>`:''}<td class="n">${nextTxt(b)}</td><td class="n">${bBadge(b)}</td></tr>`}).join('')}</tbody></table>`;
 }
 function vBook(b){
   const s=subj(b.subjectId),p=progress(b),pe=plannedEnd(b),ee=expectedEnd(b),dd=doneDate(b),ch=b.chapters||[];
@@ -657,11 +674,11 @@ function vBook(b){
   else if(ee){e1=fmtYMD(ee);if(pe){const g=diffD(pe,ee);e2=g>0?`계획보다 ${g}일 늦음`:g<0?`계획보다 ${-g}일 빠름`:'계획대로'}}
   return `<button class="quiet back" data-act="bookBack">‹ 교재 목록</button>
   <div class="bar"><div class="nm" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><i class="dot" style="--c:${s.color}"></i><h1>${esc(b.name)}</h1>${bBadge(b)}</div>
-    <div class="acts" style="flex-wrap:wrap"><button data-act="editBook" data-id="${b.id}">교재 정보 수정</button><button data-act="editProg" data-id="${b.id}">완료 진도 수정</button><button data-act="finish" data-id="${b.id}">${b.finishedOn?'완독 취소':'완독 처리'}</button></div></div>
-  <div class="rate"><div class="pb" style="--c:${s.color};height:8px"><i style="width:${pct1(b)}%"></i></div><b>${pct1(b)}%</b></div>
-  <section><h2>기본 정보</h2><div class="two"><dl class="kv"><dt>과목</dt><dd>${esc(s.name)}</dd><dt>전체 분량</dt><dd>${uN(b,b.total)}</dd><dt>완료 진도</dt><dd>${uN(b,p)}</dd></dl>
+    <div class="acts" style="flex-wrap:wrap"><button data-act="editBook" data-id="${b.id}">교재 정보 수정</button>${b.total>0?`<button data-act="editProg" data-id="${b.id}">완료 진도 수정</button>`:''}<button data-act="finish" data-id="${b.id}">${b.finishedOn?'완독 취소':'완독 처리'}</button></div></div>
+  ${b.total>0?`<div class="rate"><div class="pb" style="--c:${s.color};height:8px"><i style="width:${pct1(b)}%"></i></div><b>${pct1(b)}%</b></div>`:''}
+  <section><h2>기본 정보</h2><div class="two"><dl class="kv"><dt>과목</dt><dd>${esc(s.name)}</dd>${b.total>0?`<dt>전체 분량</dt><dd>${uN(b,b.total)}</dd>`:''}<dt>완료 진도</dt><dd>${b.total>0||p?uN(b,p):'–'}</dd>${dd&&!(b.total>0)?`<dt>완독일</dt><dd>${fmtYMD(dd)}</dd>`:''}</dl>
     <dl class="kv"><dt>다음 시작</dt><dd>${nextTxt(b)}</dd><dt>진도 단위</dt><dd>${esc(b.unit)}</dd><dt>요일별 분량</dt><dd>${schTxt(b.schedule||[])}</dd></dl></div></section>
-  <section><h2>완독 예상</h2><div class="duo"><div><span class="mut">계획 기준 완독일</span><b>${pe?fmtYMD(pe):'–'}</b></div><div><span class="mut">${dd?'실제 완독일':'실제 진도 기준 예상일'}</span><b>${e1}</b><span class="mut">${e2}</span></div></div></section>
+  ${b.total>0?`<section><h2>완독 예상</h2><div class="duo"><div><span class="mut">계획 기준 완독일</span><b>${pe?fmtYMD(pe):'–'}</b></div><div><span class="mut">${dd?'실제 완독일':'실제 진도 기준 예상일'}</span><b>${e1}</b><span class="mut">${e2}</span></div></div></section>`:''}
   <section><h2>단원별 진도</h2>${ch.length?`<table class="t"><thead><tr><th>단원</th><th class="n">범위</th><th class="hm" style="width:34%">진도</th><th class="n">상태</th></tr></thead><tbody>${ch.map(c=>{const n=c.to-c.from+1,k=Math.max(0,Math.min(c.to,p)-c.from+1);
     return `<tr><td>${esc(c.name)}</td><td class="n">${fmtRange(b,c.from-1,c.to)}</td><td class="hm"><div class="pb" style="--c:${s.color}"><i style="width:${k/n*100}%"></i></div></td><td class="n">${k>=n?'<span class="mut">✓ 완료</span>':k>0?'<b>진행 중</b>':'<span class="mut">예정</span>'}</td></tr>`}).join('')}</tbody></table>`:'<p class="mut">등록된 단원이 없어요. «교재 정보 수정»에서 넣을 수 있어요.</p>'}</section>`;
 }
@@ -681,7 +698,7 @@ function toggleFinish(id){
 }
 function openBook(id){
   const b=id?book(id):null;
-  const v=b||{subjectId:S.subjects[0]?.id,name:'',unit:'페이지',total:'',startDone:0,startDate:today(),schedule:[0,0,0,0,0,0,0],chapters:[],paused:false};
+  const v=b||{subjectId:S.subjects[0]?.id,name:'',unit:'페이지',startDone:0,startDate:today(),schedule:[0,0,0,0,0,0,0],chapters:[],paused:false};
   const custom=!UNITS.includes(v.unit);
   const chRow=c=>`<div class="chrow"><input placeholder="단원 이름" value="${esc(c.name||'')}" class="c-n"><input type="number" placeholder="시작" value="${c.from??''}" class="c-f" min="1"><input type="number" placeholder="끝" value="${c.to??''}" class="c-t" min="1"><button class="c-x" title="빼기">✕</button></div>`;
   const recs=b?S.tasks.filter(t=>t.bookId===b.id&&(t.done!=null||t.und)).length:0;
@@ -689,18 +706,37 @@ function openBook(id){
     <div class="grid2"><label>과목<select id="b-sub">${S.subjects.map(s=>`<option value="${s.id}" ${s.id===v.subjectId?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
       <label>교재명<input id="b-name" value="${esc(v.name)}" placeholder="예: 디딤돌 기본 3-1"></label></div>
     <div class="grid2"><label>진도 단위<select id="b-unit">${UNITS.map(u=>`<option ${u===v.unit?'selected':''}>${u}</option>`).join('')}<option value="__c" ${custom?'selected':''}>직접 입력</option></select></label>
-      <label id="b-ucl" ${custom?'':'hidden'}>단위 이름<input id="b-uc" value="${custom?esc(v.unit):''}" placeholder="예: 장, 레슨"></label></div>
-    <div class="grid2"><label>전체 분량<input type="number" id="b-total" min="1" inputmode="numeric" value="${v.total}"></label>
-      ${b?'':'<label>이미 끝낸 분량<input type="number" id="b-sd" min="0" inputmode="numeric" value="0"></label>'}</div>
-    <label>학습 시작일<input type="date" id="b-date" value="${v.startDate||today()}"></label>
-    <h4>요일별 분량</h4><div class="grid7">${DOW.map((w,i)=>`<label>${w}<input type="number" min="0" inputmode="numeric" class="b-s" value="${+v.schedule[i]||0}"></label>`).join('')}</div>
+      <label>학습 시작일<input type="date" id="b-date" value="${v.startDate||today()}"></label></div>
+    <label id="b-ucl" ${custom?'':'hidden'}>단위 이름<input id="b-uc" value="${custom?esc(v.unit):''}" placeholder="예: 장, 레슨"></label>
+    <div id="b-pg"><div class="pgh"><h4>요일별 쪽</h4><span><button type="button" class="quiet" data-pw="-7" aria-label="앞 주">‹</button><b id="b-pw"></b><button type="button" class="quiet" data-pw="7" aria-label="다음 주">›</button></span></div>
+      ${DOW.map(w=>`<div class="pgr"><b>${w}</b><input type="number" min="1" inputmode="numeric" class="b-pf" aria-label="${w}요일 시작 쪽"><span>쪽 ~</span><input type="number" min="1" inputmode="numeric" class="b-pt" aria-label="${w}요일 끝 쪽"><span>쪽</span></div>`).join('')}
+      <p class="mut" id="b-plk" hidden>흐린 칸은 이미 기록한 날이라 여기서 바꾸지 않아요.</p></div>
+    <div id="b-am"><h4>요일별 분량</h4><div class="grid7">${DOW.map((w,i)=>`<label>${w}<input type="number" min="0" inputmode="numeric" class="b-s" value="${+v.schedule[i]||0}"></label>`).join('')}</div></div>
     <h4>단원별 범위 (선택)</h4><div id="b-ch">${(v.chapters||[]).map(chRow).join('')}</div>
       <button id="b-chadd">단원 추가</button>
     ${b?`<label class="ck" style="margin-top:16px"><input type="checkbox" id="b-pause" ${v.paused?'checked':''}>학습 중단 (자동 배정에서 빼기)</label>`:''}</div>
     <div class="mf">${b?'<button class="quiet" id="b-del">교재 지우기</button>':''}<span class="sp"></span><button id="b-cancel">취소</button><button class="primary big" id="b-save">${b?'저장':'등록'}</button></div>`,
   body=>{
     const $=q=>body.querySelector(q);
-    $('#b-unit').onchange=()=>{$('#b-ucl').hidden=$('#b-unit').value!=='__c'};
+    const unitUI=()=>{const u=$('#b-unit').value;$('#b-ucl').hidden=u!=='__c';$('#b-pg').hidden=u!=='페이지';$('#b-am').hidden=u==='페이지'};
+    $('#b-unit').onchange=unitUI;unitUI();
+    /* 요일별 쪽 = 고른 주의 실제 계획. 기록이 있는 날은 잠근다 */
+    const cw=wkStart(today()),pf=[...body.querySelectorAll('.b-pf')],pt=[...body.querySelectorAll('.b-pt')];
+    let pw=U.ws>cw?U.ws:cw,dirty=false;
+    const planOn=i=>b&&S.tasks.find(t=>t.bookId===b.id&&t.kind==='new'&&t.date===addD(pw,i));
+    const locked=t=>!!t&&(t.done!=null||t.complete||t.carriedTo||t.und||t.memo||t.wrong||t.review);
+    const showWeek=()=>{
+      $('#b-pw').textContent=(pw===cw?'이번 주 ':pw===addD(cw,7)?'다음 주 ':'')+`${fmtMD(pw)}~${fmtMD(addD(pw,6))}`;
+      let lk=false;
+      pf.forEach((f,i)=>{const t=planOn(i),l=locked(t);lk=lk||l;
+        if(l||!dirty||f.disabled){f.value=t?t.from+1:'';pt[i].value=t?t.to:''}
+        f.disabled=pt[i].disabled=l});
+      $('#b-plk').hidden=!lk;
+    };
+    [...pf,...pt].forEach(i=>i.addEventListener('input',()=>{dirty=true}));
+    body.querySelectorAll('[data-pw]').forEach(x=>x.onclick=()=>{pw=addD(pw,+x.dataset.pw);showWeek()});
+    $('#b-date').onchange=()=>{const d=$('#b-date').value;if(d&&wkStart(d)>pw){pw=wkStart(d);showWeek()}};
+    showWeek();
     $('#b-chadd').onclick=()=>{const ch=$('#b-ch'),rows=ch.querySelectorAll('.chrow'),lastTo=rows.length?+rows[rows.length-1].querySelector('.c-t').value||0:0;
       ch.insertAdjacentHTML('beforeend',chRow({from:lastTo+1}));};
     $('#b-ch').addEventListener('click',e=>{if(e.target.classList.contains('c-x'))e.target.closest('.chrow').remove()});
@@ -710,19 +746,33 @@ function openBook(id){
       if(!confirm('이 교재와 아직 기록 없는 계획을 지울까요?'))return;
       S.tasks=S.tasks.filter(t=>t.bookId!==b.id);S.books=S.books.filter(x=>x!==b);U.book=null;save();closeModal();render();toast('지웠어요')};
     $('#b-save').onclick=()=>{
-      const name=$('#b-name').value.trim(),total=parseInt($('#b-total').value);
+      const name=$('#b-name').value.trim();
       let unit=$('#b-unit').value;if(unit==='__c')unit=$('#b-uc').value.trim();
       if(!name){toast('교재명을 넣어 주세요');return}
-      if(!(total>0)){toast('전체 분량을 넣어 주세요');return}
       if(!unit){toast('진도 단위 이름을 넣어 주세요');return}
-      const sd=b?b.startDone:Math.max(0,Math.min(total,parseInt($('#b-sd').value)||0));
+      const byPage=unit==='페이지',pages=[];
+      if(byPage&&dirty)for(let i=0;i<7;i++){
+        const f=parseInt(pf[i].value)||0,z=parseInt(pt[i].value)||(f&&!pt[i].value?f:0);   // 시작만 적으면 그 한 쪽
+        if(!f&&!z&&!pf[i].value&&!pt[i].value){pages.push(null);continue}
+        if(f<1||z<f){toast(`${DOW[i]}요일 쪽수를 확인해 주세요`);(f<1?pf:pt)[i].focus();return}
+        pages.push([f-1,z]);
+      }
       const chapters=[...body.querySelectorAll('.chrow')].map(r=>({name:r.querySelector('.c-n').value.trim(),from:parseInt(r.querySelector('.c-f').value),to:parseInt(r.querySelector('.c-t').value)})).filter(c=>c.name&&c.from>0&&c.to>=c.from);
       const o=b||{id:uid(),createdAt:today()};
-      Object.assign(o,{subjectId:$('#b-sub').value,name,unit,total,startDone:sd,startDate:$('#b-date').value||today(),
-        schedule:[...body.querySelectorAll('.b-s')].map(i=>Math.max(0,parseInt(i.value)||0)),chapters});
+      Object.assign(o,{subjectId:$('#b-sub').value,name,startDone:v.startDone||0,startDate:$('#b-date').value||today(),
+        schedule:byPage?(pages.length?pages.map(p=>p?p[1]-p[0]:0):v.schedule):[...body.querySelectorAll('.b-s')].map(i=>Math.max(0,parseInt(i.value)||0)),chapters});
+      if(o.total&&((b&&b.unit!==unit)||pages.some(p=>p&&p[1]>o.total)))delete o.total;   // 단위가 바뀌었거나 그보다 뒤쪽을 적었으면 옛 전체 분량은 맞지 않는다
+      o.unit=unit;
       const pz=$('#b-pause');if(pz)o.paused=pz.checked;
+      pages.forEach((p,i)=>{
+        const t=planOn(i);if(locked(t))return;
+        if(t&&p){t.from=p[0];t.to=p[1]}
+        else if(t)S.tasks=S.tasks.filter(x=>x!==t);
+        else if(p)S.tasks.push(newTask(o,addD(pw,i),p[0],p[1]));
+      });
       if(!b)S.books.push(o);
-      save();closeModal();render();toast(b?'저장했어요':'등록했어요');
+      if(pages.some(Boolean))U.ws=pw;                       // 주간 화면을 열면 방금 적은 주가 보이게
+      save();closeModal();render();toast(pages.some(Boolean)?'저장했어요. 주간 화면에 넣었어요':b?'저장했어요':'등록했어요');
     };
   });
 }
@@ -844,7 +894,7 @@ function loadSample(){
 function dropSample(){
   S.tasks=S.tasks.filter(t=>!t.sample);S.books=S.books.filter(b=>!b.sample);
   S.tasks.forEach(t=>{if(t.carriedTo&&!task(t.carriedTo))t.carriedTo=null});
-  S.subjects=S.subjects.filter(s=>!s.id.startsWith('smp-')||S.books.some(b=>b.subjectId===s.id));   // 예시가 만든 과목만
+  S.subjects=S.subjects.filter(s=>!s.id.startsWith('smp-')||EXTRA_SUBJECTS.some(x=>x[0]===s.name)||S.books.some(b=>b.subjectId===s.id));   // 예시가 만든 과목만
 }
 function clearSample(){
   if(!confirm('예시 데이터(교재와 계획·기록)를 모두 지울까요?\n실제로 입력한 데이터는 그대로 남아요.'))return;
@@ -887,7 +937,7 @@ const ACT={
       let d;try{d=JSON.parse(txt)}catch(e){alert('백업 파일을 읽지 못했어요');return}
       if(!d||!d.ver||!Array.isArray(d.tasks)||!Array.isArray(d.books)){alert('이 앱의 백업 파일이 아니에요');return}
       if(!confirm(`백업(교재 ${d.books.length}권 · 계획/기록 ${d.tasks.length}건)으로 지금 데이터를 바꿀까요?`))return;
-      S=d;save();render();toast('백업에서 되살렸어요')})};i.click()},
+      S=d;addSubjects(S);save();render();toast('백업에서 되살렸어요')})};i.click()},
   reset:()=>{if(!confirm('모든 교재·계획·기록을 지울까요? 되돌릴 수 없어요.'))return;if(!confirm('정말 전부 지울까요? 먼저 백업을 받아 두시길 권해요.'))return;S=blank();save();render();toast('초기화했어요')},
 };
 const CHG={
