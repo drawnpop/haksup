@@ -74,11 +74,17 @@ section{margin-top:32px}
 .wk thead .today small{background:var(--ink);color:#fff;border-radius:9px;padding:0 6px;font-weight:600}
 .wk .band th{height:auto;text-align:left;font-size:15px;font-weight:700;padding:8px 14px;border-left:5px solid var(--c);background:color-mix(in srgb,var(--c) 14%,#fff)}
 .wk td button{min-height:56px}
-.wk td button+button{border-top:1px dashed var(--line)}
-.bn{font-size:15px;word-break:keep-all;overflow-wrap:anywhere}
+.it{height:100%;display:flex;flex-direction:column}
+.it+.it{border-top:1px dashed var(--line)}
+.wk .it .go{flex:1;height:auto;min-height:44px;padding:0 4px 9px;justify-content:flex-start}
+.wk .tick{flex:none;height:38px;min-height:0;padding:0;touch-action:manipulation}
+.tick i{width:20px;height:20px;border:1.5px solid #9aa1ab;border-radius:5px;background:#fff;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:14px;font-weight:700;line-height:1;color:#fff}
+.tick[aria-checked=true] i{background:var(--ink);border-color:var(--ink)}
+.st-done .go{opacity:.5}.st-done .tick i{opacity:.75}
+.bn{font-size:15px;max-width:100%;text-wrap:balance}
+.bn span{display:inline-block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:top}
 .rg{font-size:13px;color:#5b626c;margin-top:1px;word-break:keep-all}
 .wk .none{color:#a3a9b2}
-.ok{position:absolute;top:4px;right:7px;font-size:12px;line-height:1.3;color:#8b929c}
 .more{margin-top:22px}
 .more>summary{cursor:pointer;color:var(--mut);font-size:13px;padding:8px 0;width:max-content}
 .more>summary:hover{color:var(--ink)}
@@ -168,6 +174,7 @@ section{margin-top:32px}
 .re p{margin:8px 0 0;font-size:13px;color:var(--mut)}
 .ck{display:flex!important;gap:8px;align-items:center;color:var(--ink);font-size:14px}
 .ck input{width:18px;height:18px;margin:0}
+.uact{font-size:13px;color:var(--mut)}.uact div{color:var(--ink);font-size:14px;margin-top:4px;min-height:38px;display:flex;align-items:center;gap:10px;white-space:nowrap}.uact[hidden]{display:none}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
 .days button{height:46px;padding:0;font-size:16px;font-weight:600;color:var(--mut)}
@@ -208,7 +215,7 @@ section{margin-top:32px}
   .wk .band th{font-size:13px;padding:6px 9px;border-left-width:4px}
   .wk td button{min-height:52px;padding:9px 0 5px}
   .bn{font-size:11px;letter-spacing:-.04em;line-height:1.3}.rg{font-size:10px;letter-spacing:-.03em}
-  .ok{top:0;right:2px;font-size:9px}
+  .wk .tick{height:42px}.tick i{width:22px;height:22px}.wk .it .go{padding:0 1px 8px}
   .more{padding:0 6px}
   .ci .item{flex-wrap:nowrap;justify-content:space-between;gap:6px}.item .w{min-width:0}.item select{padding:7px 4px;flex:none}
   .t .ci td,.t .ov td{padding-left:0}
@@ -240,7 +247,8 @@ section{margin-top:32px}
   .wk thead button{padding:3px}.wk .band th{padding:3px 10px;font-size:13px}
   .wk td button{min-height:10.5mm;padding:2px}.bn{font-size:13px}.rg{font-size:11.5px;color:#333}
   .wk thead .today small{background:none;color:inherit;padding:0}
-  .ok{color:#222}.st:not(.st-done)::after{content:'□';position:absolute;top:3px;right:6px;font-size:12px;line-height:1.3;color:#555}
+  .it{position:relative}.wk .it .go{min-height:10.5mm;padding:2px 16px;justify-content:center}.bn{font-size:13px!important}.st-done .go,.st-done .tick i{opacity:1}
+  .wk .tick{position:absolute;top:4px;right:4px;width:11px;height:11px;min-height:0}.tick i{width:11px;height:11px;border-width:1px;border-radius:2px;font-size:9px}
   .t td{padding:3px 8px}.ci td{padding:1px 0 1px 17px}.wk tr,.t tr{break-inside:avoid}
   .cal .cell{min-height:0;height:var(--ph,28mm);overflow:hidden;padding:4px}
   .cell.today .dn span{background:none;color:inherit;padding:0}
@@ -270,7 +278,8 @@ section{margin-top:32px}
 'use strict';
 /* ───────── 데이터 ───────── */
 const KEY='haksup-app-v1';
-const UNITS=['페이지','문제','회차','챕터','지문','차시','단원','강','활동'];   // 활동 = 분량 없이 «했다/안 했다»만 있는 것 (독서 · 피아노)
+const UNITS=['페이지','차시'];   // 고르는 단위. 저장값에는 «활동»(분량 없이 «했다/안 했다»만 · 독서 · 피아노)과 옛 단위(회차 · 문제 …)도 있다
+const unitName=b=>b.unit==='페이지'||b.unit==='활동'?b.unit:'차시';   // 옛 단위는 저장값을 그대로 두고 화면에서만 차시
 const UND=[null,{n:'잘 이해함'},{n:'대체로 이해함'},{n:'도움이 필요함'},{n:'다시 학습 필요'}];
 const UNDHEX=[null,'#dde0e4','#aab0b9','#6b7280','#1f2328'];   // 이해도는 무채색 (색은 과목에만)
 const DOW=['월','화','수','목','금','토','일'];
@@ -322,8 +331,8 @@ function progress(b){
   if(!(b.total>0))return S.tasks.reduce((m,t)=>t.bookId===b.id&&t.done>0?Math.max(m,t.from+t.done):m,Math.max(0,b.startDone||0));   // 끝낸 마지막 자리
   let s=b.startDone||0;for(const t of S.tasks)if(t.bookId===b.id)s+=(t.done||0);return Math.max(0,Math.min(b.total,s))}
 function pointer(b){let p=Math.max(b.startDone||0,progress(b));for(const t of S.tasks)if(t.bookId===b.id&&t.to>p)p=t.to;return Math.min(p,cap(b))}
-function fmtRange(b,from,to){if(to<=from)return '-';const a=from+1,z=to,r=a===z?`${a}`:`${a}~${z}`;return b.unit==='활동'?`${r}번째`:b.unit==='페이지'?`p.${r}`:`${r} ${b.unit}`}
-const uN=(b,n)=>b.unit==='활동'?`${n}번`:b.unit==='페이지'?`${n}쪽`:`${n}${b.unit==='문제'?'문제':' '+b.unit}`;
+function fmtRange(b,from,to){if(to<=from)return '-';const a=from+1,z=to,r=a===z?`${a}`:`${a}~${z}`;return b.unit==='활동'?`${r}번째`:b.unit==='페이지'?`p.${r}`:`${r}차시`}
+const uN=(b,n)=>b.unit==='활동'?`${n}번`:b.unit==='페이지'?`${n}쪽`:`${n}차시`;
 const isMiss=t=>!t.complete&&t.date<today();
 function status(t){if(t.complete)return 'done';if(t.date<today())return 'missed';if((t.done||0)>0)return 'partial';return 'plan'}
 
@@ -468,7 +477,7 @@ document.getElementById('modal').addEventListener('mousedown',e=>{if(e.target.id
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('modal').hidden)closeModal()});
 const stepper=(id,v,unit,min,ph='')=>`<div class="step"><button type="button" data-step="-1" data-for="${id}" aria-label="줄이기">−</button><input type="number" id="${id}" min="${min}" inputmode="numeric" value="${v}" placeholder="${ph}"><button type="button" data-step="1" data-for="${id}" aria-label="늘리기">+</button><span>${unit}</span></div>`;
 function bindSteps(body){body.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{const i=body.querySelector('#'+b.dataset.for);i.value=Math.max(+i.min,(parseInt(i.value)||0)+ +b.dataset.step);i.dispatchEvent(new Event('input'))})}
-const uName=b=>b.unit==='페이지'?'쪽':b.unit==='활동'?'번':b.unit;
+const uName=b=>b.unit==='페이지'?'쪽':b.unit==='활동'?'번':'차시';
 const fmtK=s=>{const d=pd(s);return `${d.getMonth()+1}월 ${d.getDate()}일`};
 const who=()=>[S.settings.child,S.settings.grade].filter(Boolean).join(' · ');
 const nm=(b,extra='')=>{const s=subj(b.subjectId);return `<div class="nm"><i class="dot" style="--c:${s.color}"></i><span>${esc(s.name)} · <b>${esc(b.name)}</b>${b.sample?' <span class="tag">예시</span>':''}${extra}</span></div>`};
@@ -479,6 +488,7 @@ function render(){
   const sb=document.getElementById('sampleBar');sb.hidden=!S.books.some(b=>b.sample);
   sb.innerHTML='예시 데이터 포함 · '+(S.books.some(b=>b.sample&&b.name===OLD_SAMPLE)?'<button data-act="sampleSwap">내 주간표로 바꾸기</button> · ':'')+'<button data-act="sampleClear">예시 지우기</button>';
   document.getElementById('view').innerHTML=({month:vMonth,week:vWeek,books:vBooks,ana:vAna,set:vSet}[U.tab]||vWeek)();
+  if(U.tab==='week')fitNames();
 }
 function welcome(){
   return `<div class="empty"><h1>교재부터 등록해 주세요</h1>
@@ -487,15 +497,62 @@ function welcome(){
 }
 
 /* ───────── 주간 계획 및 학습 기록 ───────── */
-/* 칸 = 교재 이름 + 분량 두 줄. 끝낸 것만 구석에 작은 체크 */
+/* 교재 이름은 띄어쓰기와 아래 낱말 사이에서만 줄을 바꾼다 (용선생추론독해 → 용선생 / 추론독해) */
+const WORDS=/(받아쓰기|교과서|문제집|한국사|문해력|독해력|어휘력|사고력|글쓰기|말하기|파닉스|서술형|추론|독해|어휘|문법|연산|수학|국어|영어|사회|과학|한자|문장|논술|읽기|쓰기|듣기|단어|리딩|도형|개념|유형|심화|기본|역사)/;
+function nameParts(name){
+  return String(name).trim().split(/\s+/).map(w=>{
+    const out=[];let head='';
+    for(const x of w.split(WORDS).filter(Boolean)){
+      if(head){out.push(head+x);head=''}
+      else if(x.length>1)out.push(x);
+      else if(out.length)out[out.length-1]+=x;      // 한 글자만 떨어지지 않게
+      else head=x;
+    }
+    if(head)out.push(head);
+    return out.map(x=>`<span>${esc(x)}</span>`).join('<wbr>');
+  }).join(' ');
+}
+/* 그래도 칸보다 긴 낱말은 글자를 9px까지 줄이고, 더 길면 … 로 줄인다 */
+function fitNames(){
+  document.querySelectorAll('.wk .bn').forEach(el=>{
+    el.style.fontSize='';let z=parseFloat(getComputedStyle(el).fontSize);
+    const over=()=>[...el.querySelectorAll('span')].some(x=>x.scrollWidth>x.clientWidth);
+    while(z>9&&over()){z=Math.max(9,z-.5);el.style.fontSize=z+'px'}
+  });
+}
+/* 칸의 네모를 눌러 바로 완료 · 취소. 저장 모양은 패널에서 «완료»로 저장한 것과 같다 */
+const ticked=new Map();                                  // 방금 체크하기 전 모습 (잘못 눌렀을 때 그대로 되돌리기)
+function toggleDone(id){
+  const t=task(id);if(!t){render();return}
+  let msg='';
+  if(!t.complete){
+    const c=t.carriedTo&&task(t.carriedTo),u={done:t.done,carry:c?{...c}:null};
+    if(!(t.done>0))t.done=amt(t);
+    t.complete=true;syncCarry(t);u.after=t.done;
+    if(c&&!t.carriedTo)msg=`완료했어요. ${fmtMDW(c.date)}로 옮겨 둔 분량은 뺐어요`;
+    else u.carry=null;
+    ticked.set(id,u);
+  }else{
+    const u=ticked.get(id);ticked.delete(id);t.complete=false;
+    if(u&&u.after===t.done){
+      t.done=u.done;
+      if(u.carry&&!t.carriedTo&&!task(u.carry.id)){S.tasks.push(u.carry);t.carriedTo=u.carry.id}
+    }else if(t.done>=amt(t))t.done=null;
+    syncCarry(t);
+  }
+  save();render();if(msg)toast(msg);
+  document.querySelector(`.tick[data-id="${id}"]`)?.focus({preventScroll:true});
+}
+/* 칸 = 완료 네모 + 교재 이름 + 분량 */
 function cellAmt(b,t){
   if(b.unit==='활동')return '';
-  const u=b.unit==='페이지'?'쪽':b.unit==='회차'?'회':esc(b.unit);
+  const u=b.unit==='페이지'?'쪽':'차시';
   return (amt(t)===1?t.to:`${t.from+1}~<wbr>${t.to}`)+u;
 }
 function cellBtn(t){
   const b=book(t.bookId),k=st3(t),r=cellAmt(b,t);
-  return `<button class="st st-${k}" data-act="edit" data-id="${t.id}" aria-label="${esc(b.name)} ${fmtK(t.date)} ${STN[k]} ${fmtRange(b,t.from,t.to)}"><span class="bn">${esc(b.name)}</span>${r?`<span class="rg">${r}</span>`:''}${k==='done'?'<span class="ok">✓</span>':''}</button>`;
+  const on=!!t.complete;
+  return `<div class="it st-${k}"><button class="tick" role="checkbox" aria-checked="${on}" data-act="tick" data-id="${t.id}" aria-label="${esc(b.name)} ${fmtK(t.date)} 완료"><i>${on?'✓':''}</i></button><button class="go" data-act="edit" data-id="${t.id}" aria-label="${esc(b.name)} ${fmtK(t.date)} ${STN[k]} ${fmtRange(b,t.from,t.to)}"><span class="bn">${nameParts(b.name)}</span>${r?`<span class="rg">${r}</span>`:''}</button></div>`;
 }
 /* 한 과목의 교재들을 요일이 겹치지 않게 줄로 묶는다 (같은 교재는 늘 같은 줄) */
 function lanes(bs,wt){
@@ -701,7 +758,7 @@ function vBook(b){
     <div class="acts" style="flex-wrap:wrap"><button data-act="editBook" data-id="${b.id}">교재 정보 수정</button>${b.total>0?`<button data-act="editProg" data-id="${b.id}">완료 진도 수정</button>`:''}<button data-act="finish" data-id="${b.id}">${b.finishedOn?'완독 취소':'완독 처리'}</button></div></div>
   ${b.total>0?`<div class="rate"><div class="pb" style="--c:${s.color};height:8px"><i style="width:${pct1(b)}%"></i></div><b>${pct1(b)}%</b></div>`:''}
   <section><h2>기본 정보</h2><div class="two"><dl class="kv"><dt>과목</dt><dd>${esc(s.name)}</dd>${b.total>0?`<dt>전체 분량</dt><dd>${uN(b,b.total)}</dd>`:''}<dt>완료 진도</dt><dd>${b.total>0||p?uN(b,p):'–'}</dd>${dd&&!(b.total>0)?`<dt>완독일</dt><dd>${fmtYMD(dd)}</dd>`:''}</dl>
-    <dl class="kv"><dt>다음 시작</dt><dd>${nextTxt(b)}</dd><dt>진도 단위</dt><dd>${esc(b.unit)}</dd><dt>하는 요일</dt><dd>${dayTxt(b)}</dd></dl></div></section>
+    <dl class="kv"><dt>다음 시작</dt><dd>${nextTxt(b)}</dd><dt>진도 단위</dt><dd>${b.unit==='활동'?'분량 없음':unitName(b)}</dd><dt>하는 요일</dt><dd>${dayTxt(b)}</dd></dl></div></section>
   ${b.total>0?`<section><h2>완독 예상</h2><div class="duo"><div><span class="mut">계획 기준 완독일</span><b>${pe?fmtYMD(pe):'–'}</b></div><div><span class="mut">${dd?'실제 완독일':'실제 진도 기준 예상일'}</span><b>${e1}</b><span class="mut">${e2}</span></div></div></section>`:''}
   <section><h2>단원별 진도</h2>${ch.length?`<table class="t"><thead><tr><th>단원</th><th class="n">범위</th><th class="hm" style="width:34%">진도</th><th class="n">상태</th></tr></thead><tbody>${ch.map(c=>{const n=c.to-c.from+1,k=Math.max(0,Math.min(c.to,p)-c.from+1);
     return `<tr><td>${esc(c.name)}</td><td class="n">${fmtRange(b,c.from-1,c.to)}</td><td class="hm"><div class="pb" style="--c:${s.color}"><i style="width:${k/n*100}%"></i></div></td><td class="n">${k>=n?'<span class="mut">✓ 완료</span>':k>0?'<b>진행 중</b>':'<span class="mut">예정</span>'}</td></tr>`}).join('')}</tbody></table>`:'<p class="mut">등록된 단원이 없어요. «교재 정보 수정»에서 넣을 수 있어요.</p>'}</section>`;
@@ -728,15 +785,15 @@ function openBook(id){
   let was=dayOn(v);
   if(b&&!b.days&&!was.some(Boolean))was=DOW.map((_,i)=>S.tasks.some(t=>t.bookId===b.id&&t.kind==='new'&&t.date===addD(pw,i)));
   const on=[...was];
-  const custom=!UNITS.includes(v.unit);
+  let act=v.unit==='활동';
   const chRow=c=>`<div class="chrow"><input placeholder="단원 이름" value="${esc(c.name||'')}" class="c-n"><input type="number" placeholder="시작" value="${c.from??''}" class="c-f" min="1"><input type="number" placeholder="끝" value="${c.to??''}" class="c-t" min="1"><button class="c-x" title="빼기">✕</button></div>`;
   const recs=b?S.tasks.filter(t=>t.bookId===b.id&&(t.done!=null||t.und)).length:0;
   openModal(b?'교재 정보 수정':'교재 등록','',`<div class="mb" style="padding-top:14px">
     <div class="grid2"><label>과목<select id="b-sub">${S.subjects.map(s=>`<option value="${s.id}" ${s.id===v.subjectId?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
       <label>교재명<input id="b-name" value="${esc(v.name)}" placeholder="예: 디딤돌 기본 3-1"></label></div>
-    <div class="grid2"><label>진도 단위<select id="b-unit">${UNITS.map(u=>`<option value="${u}" ${u===v.unit?'selected':''}>${u==='활동'?'활동 (분량 없음)':u}</option>`).join('')}<option value="__c" ${custom?'selected':''}>직접 입력</option></select></label>
+    <div class="grid2"><label id="b-ul">진도 단위<select id="b-unit">${UNITS.map(u=>`<option ${u===unitName(v)?'selected':''}>${u}</option>`).join('')}</select></label>
+      <div id="b-act" class="uact"><span>진도 단위</span><div>분량 없음 <button type="button" id="b-amt">분량 넣기</button></div></div>
       <label>학습 시작일<input type="date" id="b-date" value="${v.startDate||today()}"></label></div>
-    <label id="b-ucl" ${custom?'':'hidden'}>단위 이름<input id="b-uc" value="${custom?esc(v.unit):''}" placeholder="예: 장, 레슨"></label>
     <h4>하는 요일</h4><div class="days" role="group" aria-label="하는 요일">${DOW.map((w,i)=>`<button type="button" data-day="${i}" aria-label="${w}요일" aria-pressed="${on[i]}">${w}</button>`).join('')}</div>
     <div id="b-pg"><div class="pgh"><h4>요일별 쪽</h4><span><button type="button" class="quiet" data-pw="-7" aria-label="앞 주">‹</button><b id="b-pw"></b><button type="button" class="quiet" data-pw="7" aria-label="다음 주">›</button></span></div>
       ${DOW.map(w=>`<div class="pgr"><b>${w}</b><input type="number" min="1" inputmode="numeric" class="b-pf" aria-label="${w}요일 시작 쪽"><span>쪽 ~</span><input type="number" min="1" inputmode="numeric" class="b-pt" aria-label="${w}요일 끝 쪽"><span>쪽</span></div>`).join('')}
@@ -748,10 +805,11 @@ function openBook(id){
     <div class="mf">${b?'<button class="quiet" id="b-del">교재 지우기</button>':''}<span class="sp"></span><button id="b-cancel">취소</button><button class="primary big" id="b-save">${b?'저장':'등록'}</button></div>`,
   body=>{
     const $=q=>body.querySelector(q);
-    const unitUI=()=>{const u=$('#b-unit').value;$('#b-ucl').hidden=u!=='__c';const any=on.some(Boolean);$('#b-pg').hidden=!any||u!=='페이지';$('#b-am').hidden=!any||u==='페이지'||u==='활동'};
+    const unitUI=()=>{const page=$('#b-unit').value==='페이지',any=on.some(Boolean)&&!act;$('#b-ul').hidden=act;$('#b-act').hidden=!act;$('#b-pg').hidden=!any||!page;$('#b-am').hidden=!any||page};
     let unitSet=!!b;
     $('#b-unit').onchange=()=>{unitSet=true;unitUI()};
-    $('#b-sub').onchange=()=>{if(!unitSet){$('#b-unit').value=noAmt($('#b-sub').value)?'활동':'페이지';unitUI()}};
+    $('#b-amt').onclick=()=>{act=false;unitSet=true;unitUI();$('#b-unit').focus()};
+    $('#b-sub').onchange=()=>{if(!unitSet){act=noAmt($('#b-sub').value);unitUI()}};
     /* 켠 요일만 분량 칸이 나온다 */
     const bs=[...body.querySelectorAll('.b-s')],pr=[...body.querySelectorAll('.pgr')];
     const dayUI=()=>{body.querySelectorAll('[data-day]').forEach((x,i)=>{x.setAttribute('aria-pressed',on[i]);pr[i].hidden=!on[i];bs[i].parentElement.classList.toggle('off',!on[i])});unitUI()};
@@ -786,9 +844,8 @@ function openBook(id){
       S.tasks=S.tasks.filter(t=>t.bookId!==b.id);S.books=S.books.filter(x=>x!==b);U.book=null;save();closeModal();render();toast('지웠어요')};
     $('#b-save').onclick=()=>{
       const name=$('#b-name').value.trim();
-      let unit=$('#b-unit').value;if(unit==='__c')unit=$('#b-uc').value.trim();
+      let unit=act?'활동':$('#b-unit').value;if(b&&!act&&unit===unitName(b))unit=b.unit;   // 옛 단위의 저장값은 바꾸지 않는다
       if(!name){toast('교재명을 넣어 주세요');return}
-      if(!unit){toast('진도 단위 이름을 넣어 주세요');return}
       if(!b&&!on.some(Boolean)){toast('하는 요일을 골라 주세요');body.querySelector('[data-day]').focus();return}
       const byPage=unit==='페이지',pages=[];
       if(byPage&&dirty)for(let i=0;i<7;i++){
@@ -965,6 +1022,7 @@ const ACT={
   less:el=>openLess(el.dataset.id),
   addTask:el=>openTaskAdd(el.dataset.date,el.dataset.book),
   edit:el=>openTaskEdit(el.dataset.id),
+  tick:el=>toggleDone(el.dataset.id),
   mo:el=>{const n=+el.dataset.n;if(!n)U.month=today().slice(0,7);else{const[y,m]=U.month.split('-').map(Number),d=new Date(y,m-1+n,1);U.month=d.getFullYear()+'-'+pad(d.getMonth()+1)}render()},
   day:el=>openDay(el.dataset.date),
   goWeek:el=>{closeModal();U.ws=wkStart(el.dataset.date);U.tab='week';render();scrollTo(0,0)},
@@ -1000,6 +1058,7 @@ const CHG={
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.tagName==='INPUT'||el.tagName==='SELECT')return;const f=ACT[el.dataset.act];if(f){e.preventDefault();f(el,e)}});
 document.addEventListener('change',e=>{const el=e.target,f=el.dataset&&CHG[el.dataset.act];if(f)f(el)});
 window.addEventListener('storage',e=>{if(e.key===KEY){S=load();render()}});   // 다른 탭에서 바꾸면 같이 갱신
+window.addEventListener('resize',()=>{if(U.tab==='week')fitNames()});
 render();
 </script>
 </body>
