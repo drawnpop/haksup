@@ -139,6 +139,7 @@ section{margin-top:32px}
 .cell.today .dn span{background:var(--ink);color:#fff;border-radius:4px;padding:1px 6px;font-weight:600}
 .cell.out{background:#fbfbfc}.cell.out .dn{color:#c3c7cd}
 .chip{font-size:13px;line-height:1.35;padding:2px 7px;border-radius:4px;font-weight:600;color:color-mix(in srgb,var(--c) 82%,#000);background:color-mix(in srgb,var(--c) 17%,#fff);overflow:hidden;white-space:nowrap}
+.names{display:flex;flex-direction:column;gap:3px}
 .chip.done{color:#a3a9b2;background:#f3f4f5;font-weight:400;text-decoration:line-through}
 
 /* 교재 상세 · 분석 */
@@ -195,6 +196,8 @@ section{margin-top:32px}
 .grid7 input{text-align:center;padding:8px 0}.grid7 label{text-align:center}
 .chrow{display:grid;grid-template-columns:1fr 62px 62px 32px;gap:5px;margin-bottom:6px}
 .chrow input{padding:7px}.chrow button{padding:0}
+.dl{display:flex;align-items:stretch;border-bottom:1px solid var(--line2)}.dl .drow{border-bottom:none;flex:1;min-width:0}
+.dl .tick{flex:none;width:44px;min-height:44px;margin-left:-10px;padding:0;border:none;background:none;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
 .drow{display:block;width:100%;text-align:left;border:none;border-bottom:1px solid var(--line2);border-radius:0;padding:12px 0}
 .drow .nm{display:flex;gap:8px;align-items:baseline;font-weight:600}
 .drow .meta{font-size:13px;color:var(--mut);padding-left:17px}
@@ -230,7 +233,7 @@ section{margin-top:32px}
   .t td,.t th{padding-left:5px;padding-right:5px}
   .hm{display:none!important}.sm{display:block;font-size:12px}
   .cal .cell{min-height:80px;padding:3px 2px}
-  .chip{font-size:11px;padding:1px 3px;text-align:center}
+  .chip{font-size:11px;padding:1px 3px;text-align:center}.names .chip{font-size:10px;letter-spacing:-.07em;padding:2px 0}
   .cell .dn{text-align:center}
   .two{grid-template-columns:1fr}
   .und4{grid-template-columns:1fr 1fr}
@@ -261,6 +264,7 @@ section{margin-top:32px}
   .t td{padding:3px 8px}.ci td{padding:1px 0 1px 17px}.wk tr,.t tr{break-inside:avoid}
   .cal .cell{min-height:0;height:var(--ph,28mm);overflow:hidden;padding:4px}
   .cell.today .dn span{background:none;color:inherit;padding:0}
+  .names{display:grid;grid-template-columns:1fr 1fr;gap:2px}.names .chip{font-size:10px;letter-spacing:-.05em;padding:0 1px;text-align:center}
   .chip{font-size:12px;border:1px solid var(--c)}.chip.done{border-color:#ddd;color:#888}
 }
 </style>
@@ -292,8 +296,13 @@ const unitName=b=>b.unit==='페이지'||b.unit==='활동'?b.unit:'차시';   // 
 const UND=[null,{n:'잘 이해함'},{n:'대체로 이해함'},{n:'도움이 필요함'},{n:'다시 학습 필요'}];
 const UNDHEX=[null,'#dde0e4','#aab0b9','#6b7280','#1f2328'];   // 이해도는 무채색 (색은 과목에만)
 const DOW=['월','화','수','목','금','토','일'];
-const EXTRA_SUBJECTS=[['캐츠홈','#e8912d'],['피아노','#3fa796'],['미술','#4fae7c'],['빠띠쉐','#2b8f9e'],['음악줄넘기','#6aa84f']];   // 주간표 띠 색 (예체능은 청록 계열)
-const DEFAULT_SUBJECTS=[EXTRA_SUBJECTS[0],['국어','#e5534b'],['수학','#2f81f7'],['영어','#8957e5'],['사회','#c98a00'],['과학','#2da44e'],...EXTRA_SUBJECTS.slice(1)];
+const EXTRA_SUBJECTS=[['캐츠홈','#e8912d']];
+/* «이름만» 과목 : 분량 없이 한 것만 체크한다. 교재 = 학원 이름 · 숙제 이름. id = S 에 과목 id 를 적어 두는 자리,
+   olds = 전에 따로 있던 과목(여기로 모은다), one = 주간 표에서 한 줄에 모아 보이기 */
+const PLAIN=[
+  {id:'acad',name:'학원',color:'#2b8f9e',books:['피아노','빠띠쉐','미술','음악줄넘기','영어'],olds:['피아노','미술','빠띠쉐','음악줄넘기'],one:true,bk:'haksup-app-v1-before-academy'},
+  {id:'hw',name:'숙제',color:'#cf4a8c',books:['일기쓰기','책과놀아요','또박또박','리딩로그'],olds:[],bk:'haksup-app-v1-before-homework'}];
+const DEFAULT_SUBJECTS=[EXTRA_SUBJECTS[0],['국어','#e5534b'],['수학','#2f81f7'],['영어','#8957e5'],['사회','#c98a00'],['과학','#2da44e']];   // «숙제» · «학원»은 gather() 가 더한다
 
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 function blank(){return {ver:1,subjV:2,planV:2,settings:{child:''},subjects:DEFAULT_SUBJECTS.map(([n,c])=>({id:uid(),name:n,color:c})),books:[],tasks:[]}}
@@ -329,7 +338,9 @@ const amt=t=>t.to-t.from;
 /* 단위가 다른 책을 합치면 옮겨 온 계획 · 기록은 제 단위(t.unit)를 그대로 갖는다 */
 const own=(b,t)=>t.bookId===b.id&&(!t.unit||unitName(t)===unitName(b));
 const tb=t=>{const b=book(t.bookId);return !b||own(b,t)?b:{...b,unit:t.unit,total:0}};
-const noAmt=sid=>EXTRA_SUBJECTS.some(x=>x[0]===subj(sid).name);   // 피아노 · 미술처럼 분량 없이 하는 과목
+const plainOf=sid=>PLAIN.find(g=>sid&&(sid===S[g.id]||nkey(subj(sid).name)===g.name));   // 숙제 · 학원 과목이면 그 정보
+const isPlain=sid=>!!plainOf(sid);
+const noAmt=sid=>isPlain(sid)||EXTRA_SUBJECTS.some(x=>x[0]===subj(sid).name)||PLAIN.some(g=>g.olds.includes(subj(sid).name));   // 분량 없이 하는 과목
 const nkey=n=>String(n).normalize('NFC').replace(/\s+/g,'');        // 띄어쓰기는 무시하고 견준다
 const findBook=(sid,name,not)=>S.books.find(b=>b!==not&&!b.sample&&b.subjectId===sid&&nkey(b.name)===nkey(name));
 const newBook=(sid,name,unit)=>{const b={id:uid(),createdAt:today(),subjectId:sid,name,unit,startDone:0,startDate:today(),schedule:[0,0,0,0,0,0,0],chapters:[],paused:false,fill:DOW.map(()=>wkStart(today()))};S.books.push(b);return b};
@@ -553,6 +564,42 @@ function tidy(){
   save();
   return dup.reduce((a,x)=>a+x.length-1,0);
 }
+/* ── 숙제 · 학원 ── */
+/* 쪽수로 적던 책을 분량 없는 책으로. 지난 계획 · 기록은 제 단위(t.unit)를 그대로 갖고, 앞으로의 기록 없는 계획만 «한 번»으로 바꾼다 */
+function flat(b){
+  if(b.unit==='활동')return;
+  const T=today(),ts=bTasks(b.id),on=DOW.map((_,i)=>repOn(b,i));
+  b.old={unit:b.unit,total:b.total,startDone:b.startDone,schedule:b.schedule,free:b.free,chapters:b.chapters};
+  let n=Math.max(0,...ts.filter(t=>t.unit==='활동').map(t=>t.to));
+  for(const t of ts){
+    if(t.unit)continue;
+    if(t.kind==='new'&&t.date>=T&&!hasRec(t)&&!t.dropped){t.from=n;t.to=++n;delete t.blank;delete t.pin}
+    else t.unit=b.unit;
+  }
+  Object.assign(b,{unit:'활동',days:dayOn(b),schedule:on.map(x=>x?1:0),startDone:0,chapters:[]});
+  for(const k of['total','oldTotal','free','at'])delete b[k];
+}
+/* 앱을 열 때 한 번 : «숙제» · «학원» 과목과 정해 둔 책을 더하고, 옛 피아노 · 미술 · 빠띠쉐 · 음악줄넘기 과목의 책을 계획 · 기록째 학원으로 옮긴다.
+   빈 옛 과목은 S.hiddenSubjects 로 치운다. 나중에 지운 책은 되살리지 않는다. 옮긴 책 수를 돌려준다 */
+const gather=()=>PLAIN.reduce((n,g)=>n+gatherOne(g),0);
+function gatherOne(g){
+  if(S[g.id])return 0;
+  const olds=S.subjects.filter(s=>g.olds.includes(nkey(s.name)));
+  let a=S.subjects.find(s=>nkey(s.name)===g.name);
+  const inA=b=>b.subjectId===a.id,moved=S.books.filter(b=>olds.some(s=>s.id===b.subjectId));
+  if(moved.length||(a&&S.books.some(inA)))try{if(!localStorage.getItem(g.bk))localStorage.setItem(g.bk,JSON.stringify(S))}catch(e){return 0}   // 백업을 못 남기면 손대지 않는다
+  if(!a){a={id:uid(),name:g.name,color:g.color};const at=S.subjects.findIndex(s=>olds.includes(s)||s.id===S.acad);S.subjects.splice(at<0?S.subjects.length:at,0,a)}
+  S[g.id]=a.id;
+  moved.forEach(b=>{b.subjectId=a.id});
+  S.books.filter(inA).forEach(flat);
+  const m=new Map();for(const b of S.books.filter(b=>inA(b)&&!b.sample))m.set(nkey(b.name),[...(m.get(nkey(b.name))||[]),b]);
+  m.forEach((x,k)=>{const b=mergeBooks(x);if(g.books.includes(k))b.name=k});      // «음악 줄넘기»처럼 띄어 쓴 이름은 정한 이름으로
+  g.books.forEach(n=>findBook(a.id,n)||newBook(a.id,n,'활동'));
+  const rank=b=>(g.books.indexOf(nkey(b.name))+99)%99;      // 정해 둔 순서, 그 밖의 책은 뒤로
+  S.books=[...S.books.filter(b=>!inA(b)),...S.books.filter(inA).sort((x,y)=>rank(x)-rank(y))];
+  if(olds.length){S.hiddenSubjects=[...(S.hiddenSubjects||[]),...olds];S.subjects=S.subjects.filter(s=>!olds.includes(s))}
+  save();return moved.length;
+}
 function doneDate(b){
   if(b.finishedOn)return b.finishedOn;
   if(progress(b)<cap(b))return null;
@@ -654,7 +701,7 @@ function welcome(){
 
 /* ───────── 주간 계획 및 학습 기록 ───────── */
 /* 교재 이름은 띄어쓰기와 아래 낱말 사이에서만 줄을 바꾼다 (용선생추론독해 → 용선생 / 추론독해) */
-const WORDS=/(받아쓰기|교과서|문제집|한국사|문해력|독해력|어휘력|사고력|글쓰기|말하기|파닉스|서술형|추론|독해|어휘|문법|연산|수학|국어|영어|사회|과학|한자|문장|논술|읽기|쓰기|듣기|단어|리딩|도형|개념|유형|심화|기본|역사)/;
+const WORDS=/(받아쓰기|교과서|문제집|한국사|문해력|독해력|어휘력|사고력|글쓰기|말하기|파닉스|줄넘기|서술형|추론|독해|어휘|문법|연산|수학|국어|영어|사회|과학|한자|문장|논술|읽기|쓰기|듣기|단어|리딩|도형|개념|유형|심화|기본|역사)/;
 function nameParts(name){
   return String(name).trim().split(/\s+/).map(w=>{
     const out=[];let head='';
@@ -701,7 +748,7 @@ function toggleDone(id){
 }
 /* 칸 = 완료 네모 + 교재 이름 + 분량 */
 function cellAmt(b,t){
-  if(b.unit==='활동'||t.blank)return '';
+  if(b.unit==='활동'||t.blank||isPlain(b.subjectId))return '';
   const u=b.unit==='페이지'?'쪽':'차시';
   return (amt(t)===1?t.to:`${t.from+1}~<wbr>${t.to}`)+u;
 }
@@ -721,6 +768,14 @@ function lanes(bs,wt){
   }
   return out;
 }
+/* 학원은 한 줄에 모은다. 같은 날 여러 곳이면 한 칸에 차례로 쌓인다 */
+function oneLane(bs,wt){
+  const days=new Map();
+  for(const b of bs)for(const t of wt.filter(t=>t.bookId===b.id))days.set(t.date,[...(days.get(t.date)||[]),t]);
+  return days.size?[{days,book:bs[0]}]:[];
+}
+/* 아직 숙제 · 학원 말고는 아무것도 없을 때 */
+const bare=()=>!S.tasks.length&&S.books.every(b=>isPlain(b.subjectId));
 function vWeek(){
   if(!S.books.length)return welcome();
   const ws=U.ws,days=[...Array(7)].map((_,i)=>addD(ws,i)),we=days[6],T=today(),cur=wkStart(T);
@@ -730,12 +785,13 @@ function vWeek(){
   const wait=pendingCarry().filter(t=>t.date<=we).sort(byDate),put=wt.filter(t=>t.kind==='carry');
   const n=k=>wt.filter(t=>st3(t)===k).length,y=pd(ws).getFullYear();
   const title=`${fmtK(ws)} – ${pd(ws).getMonth()===pd(we).getMonth()?pd(we).getDate()+'일':fmtK(we)}`;
-  const groups=[...new Set(rows.map(b=>subj(b.subjectId).id))].map(id=>{const bs=rows.filter(b=>subj(b.subjectId).id===id),ls=lanes(bs,wt);return{s:subj(id),ls:ls.length?ls:[{days:new Map(),book:bs[0]}]}});
+  const groups=[...new Set(rows.map(b=>subj(b.subjectId).id))].map(id=>{const bs=rows.filter(b=>subj(b.subjectId).id===id),ls=plainOf(id)?.one?oneLane(bs,wt):lanes(bs,wt);return{s:subj(id),ls:ls.length?ls:[{days:new Map(),book:bs[0]}]}});
   return `<div class="whead"><h1>주간 학습 계획표</h1><div><span class="pill"><button class="quiet" data-act="wk" data-n="-7" aria-label="지난주">‹</button><b>${title}</b><button class="quiet" data-act="wk" data-n="7" aria-label="다음 주">›</button></span>${ws!==cur?'<button class="quiet now" data-act="wk" data-n="0">이번 주</button>':''}</div></div>
   <h1 class="po">${y}년 ${title} 주간 학습 계획표${who()?' — '+esc(who()):''}</h1>
   <table class="wk"><thead><tr>${days.map((d,i)=>`<th class="${d===T?'today':''}"><button data-act="day" data-date="${d}" aria-label="${fmtK(d)} ${DOW[i]}요일 보기 · 계획 추가">${DOW[i]}<small>${pd(d).getDate()}</small></button></th>`).join('')}</tr></thead>
   ${groups.map(g=>`<tbody style="--c:${g.s.color}"><tr class="band"><th colspan="7" scope="rowgroup">${esc(g.s.name)}</th></tr>
     ${g.ls.map(l=>`<tr>${days.map(d=>`<td><div class="cl">${(l.days.get(d)||[]).map(cellBtn).join('')}<button class="plus" data-act="addTask" data-date="${d}" data-sub="${g.s.id}" aria-label="${esc(g.s.name)} ${fmtK(d)} 계획 넣기">＋</button></div></td>`).join('')}</tr>`).join('')}</tbody>`).join('')}</table>
+  ${bare()?'<div class="empty" style="border:none;padding:28px 12px 0"><p class="mut">다른 과목 책은 처음 한 번만 등록해요. 요일과 쪽수는 이 표의 ＋에서 넣어요.</p><div class="acts"><button class="primary big" data-act="addBook">교재 등록</button><button class="big" data-act="sampleLoad">예시로 둘러보기</button></div></div>':''}
   <details class="more" ${U.more||!wt.length?'open':''}><summary data-act="more">계획 채우기 · 이월 · 인쇄</summary>
     <div class="acts np"><button data-act="auto">매주 반복 계획 채우기</button><button data-act="copy">지난주 계획 그대로 가져오기</button><button data-act="print">인쇄</button></div>
     <div class="sum"><div>계획 <b>${wt.length}</b></div><div>완료 <b>${n('done')}</b></div><div>미완료 <b>${n('missed')}</b></div><div>이월 <b>${wait.length+put.length}</b></div></div>
@@ -784,18 +840,18 @@ function applySchedule(b,ns,now){
 /* 칸 하나의 패널 : 계획 확인 → 수정 → 실제 기록 */
 function openTaskEdit(id){
   const t=task(id);if(!t)return;const b=tb(t),s=subj(b.subjectId),a=amt(t),later=laterOf(t),isNew=t.kind==='new';
-  const fixed=!isNew||t.carriedTo,pages=!fixed&&b.unit!=='활동',rep=isNew&&!t.once&&own(b,t)&&repOn(b,dow(t.date)),ct=t.carriedTo&&task(t.carriedTo);
+  const plain=isPlain(b.subjectId)&&b.unit==='활동',fixed=!isNew||t.carriedTo,pages=!fixed&&b.unit!=='활동',rep=isNew&&!t.once&&own(b,t)&&repOn(b,dow(t.date)),ct=t.carriedTo&&task(t.carriedTo);
   openModal(`${s.name} · ${b.name}`,`${fmtK(t.date)} ${DOW[dow(t.date)]}요일 · ${STN[st3(t)]}${isNew?'':` · ${fmtMDW(t.origDate||t.date)}에서 이월`}`,`<div class="mb">
     <h4>계획</h4>
     ${pages?`<div class="ln"><span>${b.unit==='페이지'?'쪽수':'차시'}</span>${spanIn('f-from','f-to',t.blank?'':t.from+1,t.blank?'':t.to,uName(b))}</div>`:''}
-    <div class="ln" ${pages?'hidden':''}><span>계획 분량</span>${fixed?`<b>${uN(b,a)}</b><input type="hidden" id="f-amt" value="${a}">`:stepper('f-amt',a,esc(uName(b)),1)}</div>
-    <div class="ln" ${pages?'hidden':''}><span id="f-rl">범위</span><b id="f-range">${fmtRange(b,t.from,t.to)}</b></div>
+    <div class="ln" ${pages||plain?'hidden':''}><span>계획 분량</span>${fixed?`<b>${uN(b,a)}</b><input type="hidden" id="f-amt" value="${a}">`:stepper('f-amt',a,esc(uName(b)),1)}</div>
+    <div class="ln" ${pages||plain?'hidden':''}><span id="f-rl">범위</span><b id="f-range">${fmtRange(b,t.from,t.to)}</b></div>
     ${isNew?'<div class="ln" id="f-nl"><span>다음 학습 시작</span><b id="f-next"></b></div>':''}
     <div class="re" id="f-re" hidden><div class="opts"><label><input type="radio" name="rf" value="1" checked><span>남은 진도 뒤 요일에 재배정</span></label><label><input type="radio" name="rf" value="0"><span>이 날만</span></label></div><p id="f-prev"></p></div>
     <div class="ln"><label for="f-date" style="margin:0;font-size:14px">날짜</label><input type="date" id="f-date" value="${t.date}"></div>
     ${isNew&&own(b,t)?repIn('fr',rep)+'<div id="f-dw"><div class="pick days" id="f-days"></div><p class="mut" style="font-size:13px;margin:8px 0 0">켠 요일마다 매주 들어가요. 끈 요일은 이 날 뒤의 기록 없는 계획부터 빠져요.</p></div>':''}
     <h4>실제 기록</h4>
-    <div class="ln"><span>실제 학습량</span>${stepper('f-done',t.done??'',esc(uName(b)),0,'–')}</div>
+    <div class="ln" ${plain?'hidden':''}><span>실제 학습량</span>${stepper('f-done',t.done??'',esc(uName(b)),0,'–')}</div>
     <div class="opts"><label><input type="radio" name="cp" value="1" ${t.complete?'checked':''}><span>✓ 완료</span></label><label><input type="radio" name="cp" value="0" ${t.complete?'':'checked'}><span>${t.date<today()?'· 미완료':'□ 아직'}</span></label></div>
     <h4>이해도</h4>
     <div class="opts">${[1,2,3,4].map(k=>`<label><input type="checkbox" name="und" value="${k}" ${t.und===k?'checked':''}><span>${UND[k].n}</span></label>`).join('')}</div>
@@ -815,7 +871,7 @@ function openTaskEdit(id){
     if($('#f-dw')){drawDays();body.querySelectorAll('input[name=fr]').forEach(x=>x.onchange=drawDays);
       $('#f-days').onclick=e=>{const x=e.target.closest('[data-k]');if(!x)return;const k=+x.dataset.k;if(!want.has(k))want.add(k);else if(want.size>1)want.delete(k);else{toast('요일을 하나는 골라 주세요');return}drawDays();$(`[data-k="${k}"]`).focus()}}
     const show=()=>{
-      if(isNew)$('#f-nl').hidden=none();
+      if(isNew)$('#f-nl').hidden=plain||none();
       if(none()){$('#f-re').hidden=true;return}
       const to=end(),ch=to!==t.to,re=body.querySelector('input[name=rf]:checked').value==='1';
       $('#f-rl').textContent=ch?'변경된 범위':'범위';$('#f-range').textContent=fmtRange(b,from(),to);
@@ -829,7 +885,7 @@ function openTaskEdit(id){
     if(pages)['#f-from','#f-to'].forEach(q=>$(q).addEventListener('input',()=>{$('#f-amt').value=Math.max(1,(parseInt($('#f-to').value)||0)-from());show()}));
     $('#f-amt').addEventListener('input',show);body.querySelectorAll('input[name=rf]').forEach(i=>i.onchange=show);show();
     $('#f-done').addEventListener('input',()=>{const v=$('#f-done').value;setC(v!==''&&+v>=Math.max(1,val())?1:0)});
-    body.querySelectorAll('input[name=cp]').forEach(i=>i.onchange=()=>{if(i.value==='1'&&val()&&!(+$('#f-done').value>0))$('#f-done').value=val()});
+    body.querySelectorAll('input[name=cp]').forEach(i=>i.onchange=()=>{if(i.value==='1'&&val()&&!(+$('#f-done').value>0))$('#f-done').value=val();if(i.value==='0'&&plain)$('#f-done').value=''});
     body.querySelectorAll('input[name=und]').forEach(i=>i.onchange=()=>{if(i.checked)body.querySelectorAll('input[name=und]').forEach(o=>{if(o!==i)o.checked=false})});
     $('#f-save').onclick=()=>{
       const t=task(id);if(!t){closeModal();render();return}
@@ -912,7 +968,7 @@ function openTaskAdd(date,sid){
       if(fresh)bid=null;
       body.querySelectorAll('[data-s]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.s===sid));
       $('#a-books').innerHTML=bs.map(b=>`<button type="button" data-b="${b.id}" aria-pressed="${b.id===bid}">${esc(b.name)}</button>`).join('')+`<button type="button" data-b="" aria-pressed="${fresh}">＋ 새 책</button>`;
-      $('#a-new').hidden=!fresh;$('#a-ul').hidden=noAmt(sid);
+      $('#a-new').hidden=!fresh;$('#a-name').placeholder=isPlain(sid)?'예: '+plainOf(sid).books[0]:'예: 디딤돌 기본 3-1';$('#a-ul').hidden=noAmt(sid);
       typed=false;sized=0;drawDays();fill();unitUI();
     };
     $('#a-books').onclick=e=>{const x=e.target.closest('[data-b]');if(!x)return;bid=x.dataset.b||null;fresh=!bid;draw();if(fresh)$('#a-name').focus()};
@@ -952,8 +1008,9 @@ function vMonth(){
   let cells='';
   for(let d=start;d<=end;d=addD(d,1)){
     const g=new Map();
-    for(const t of S.tasks.filter(t=>t.date===d&&book(t.bookId)).sort(byDate)){const sid=book(t.bookId).subjectId;if(!g.has(sid))g.set(sid,[]);g.get(sid).push(t)}
-    const chips=[...g].map(([sid,arr])=>{const s=subj(sid),done=arr.every(t=>t.complete);return `<span class="chip ${done?'done':''}" style="--c:${s.color}" ${done?'aria-label="'+esc(s.name)+' 완료"':''}>${esc(s.name)}</span>`}).join('');
+    for(const t of S.tasks.filter(t=>t.date===d&&book(t.bookId)).sort(byDate)){const b=book(t.bookId),k=isPlain(b.subjectId)?b.id:b.subjectId;if(!g.has(k))g.set(k,[]);g.get(k).push(t)}   // 숙제 · 학원은 책 이름마다 따로
+    const all=[...g].map(([k,arr])=>{const b=book(arr[0].bookId),s=subj(b.subjectId),own1=k===b.id,n=own1?b.name:s.name,done=arr.every(t=>t.complete);return[own1,`<span class="chip ${done?'done':''}" style="--c:${s.color}" ${done?'aria-label="'+esc(n)+' 완료"':''}>${esc(n)}</span>`]});
+    const names=all.filter(x=>x[0]),chips=all.filter(x=>!x[0]).map(x=>x[1]).join('')+(names.length?`<span class="names">${names.map(x=>x[1]).join('')}</span>`:'');
     cells+=`<button class="cell ${d.slice(0,7)!==U.month?'out':''} ${d===T?'today':''}" data-act="day" data-date="${d}"><span class="dn"><span>${pd(d).getDate()}</span></span>${chips}</button>`;
   }
   return `<div class="bar"><div class="nav"><h1>${y}년 ${m}월</h1><button class="quiet" data-act="mo" data-n="-1" aria-label="지난달">‹</button><button class="quiet" data-act="mo" data-n="1" aria-label="다음 달">›</button>
@@ -964,9 +1021,9 @@ function vMonth(){
 function openDay(d){
   const ts=S.tasks.filter(t=>t.date===d&&book(t.bookId)).sort(byDate);
   openModal(`${fmtK(d)} ${DOW[dow(d)]}요일`,ts.length?`계획 ${ts.length} · 완료 ${ts.filter(t=>t.complete).length}`:'계획이 없어요',`<div class="mb">
-    ${ts.map(t=>{const b=tb(t),s=subj(b.subjectId);return `<button class="drow" data-act="edit" data-id="${t.id}"><div class="nm"><i class="dot" style="--c:${s.color}"></i><span style="flex:1">${esc(s.name)} · ${esc(b.name)}</span><span>${SYM[st3(t)]} ${STN[st3(t)]}</span></div>
+    ${ts.map(t=>{const b=tb(t),s=subj(b.subjectId);return `<div class="dl"><button class="tick" role="checkbox" aria-checked="${!!t.complete}" data-act="dtick" data-id="${t.id}" aria-label="${esc(b.name)} 완료"><i>${t.complete?'✓':''}</i></button><button class="drow" data-act="edit" data-id="${t.id}"><div class="nm"><i class="dot" style="--c:${s.color}"></i><span style="flex:1">${esc(s.name)} · ${esc(b.name)}</span><span>${SYM[st3(t)]} ${STN[st3(t)]}</span></div>
       <div class="meta">계획 ${t.blank?'쪽수 없음':fmtRange(b,t.from,t.to)}${t.kind==='carry'?' (이월)':''} · 실제 ${t.done==null?'기록 없음':uN(b,t.done)}${t.und?` · ${UND[t.und].n}`:''}</div>
-      ${[['오답',t.wrong],['복습',t.review],['메모',t.memo]].filter(x=>x[1]).map(x=>`<div class="meta">${x[0]}: ${esc(x[1])}</div>`).join('')}</button>`}).join('')}</div>
+      ${[['오답',t.wrong],['복습',t.review],['메모',t.memo]].filter(x=>x[1]).map(x=>`<div class="meta">${x[0]}: ${esc(x[1])}</div>`).join('')}</button></div>`}).join('')}</div>
     <div class="mf"><button data-act="addTask" data-date="${d}">계획 추가</button><span class="sp"></span><button data-act="goWeek" data-date="${d}">이 주 열기</button></div>`);
 }
 
@@ -975,6 +1032,7 @@ const bState=b=>doneDate(b)?'완독':b.paused?'중단':'진행 중';
 const bBadge=b=>`<span class="tag ${bState(b)==='진행 중'?'':'on'}">${bState(b)}</span>`;
 const pct1=b=>(progress(b)/b.total*100).toFixed(1).replace(/\.0$/,'');
 const nextTxt=b=>{
+  if(isPlain(b.subjectId))return '–';
   if(!(b.total>0)&&!doneDate(b)){const t=bTasks(b.id).find(t=>own(b,t)&&!t.complete&&!t.carriedTo&&!t.dropped&&left(t)>0),x=t?t.from+(t.done||0):pointer(b);return fmtRange(b,x,x+1)}
   const p=progress(b);return doneDate(b)||p>=b.total?'–':fmtRange(b,p,p+1)};
 function vBooks(){
@@ -1033,15 +1091,16 @@ function openBook(id){
     <label id="b-ul">진도 단위<select id="b-unit">${UNITS.map(u=>`<option ${u===unitName(v)?'selected':''}>${u}</option>`).join('')}</select></label>
     <div id="b-act" class="uact"><span>진도 단위</span><div>분량 없음 <button type="button" id="b-amt">분량 넣기</button></div></div>
     <p class="note" id="b-dup" role="alert" hidden></p>
-    ${b?`<h4>단원별 범위 (선택)</h4><div id="b-ch">${(v.chapters||[]).map(chRow).join('')}</div><button id="b-chadd">단원 추가</button>
+    ${b?`<div id="b-chs"><h4>단원별 범위 (선택)</h4><div id="b-ch">${(v.chapters||[]).map(chRow).join('')}</div><button id="b-chadd">단원 추가</button></div>
     <label class="ck" style="margin-top:16px"><input type="checkbox" id="b-pause" ${v.paused?'checked':''}>학습 중단 (매주 반복에서 빼기)</label>`:''}</div>
     <div class="mf">${b?'<button class="quiet" id="b-del">교재 지우기</button>':''}<span class="sp"></span><button id="b-cancel">취소</button><button class="primary big" id="b-save">${b?'저장':'등록'}</button></div>`,
   body=>{
-    const $=q=>body.querySelector(q),unitUI=()=>{$('#b-ul').hidden=act;$('#b-act').hidden=!act};unitUI();
+    const $=q=>body.querySelector(q),ac=()=>isPlain($('#b-sub').value);
+    const unitUI=()=>{$('#b-ul').hidden=act||ac();$('#b-act').hidden=!act||ac();if(b)$('#b-chs').hidden=ac();$('#b-name').placeholder=ac()?'예: '+plainOf($('#b-sub').value).books[0]:'예: 디딤돌 기본 3-1'};unitUI();   // 숙제 · 학원은 단위를 묻지 않는다
     const clear=()=>{$('#b-dup').hidden=true};
     $('#b-unit').onchange=()=>{unitSet=true};
     $('#b-amt').onclick=()=>{act=false;unitSet=true;unitUI();$('#b-unit').focus()};
-    $('#b-sub').onchange=()=>{clear();if(!unitSet){act=noAmt($('#b-sub').value);unitUI()}};
+    $('#b-sub').onchange=()=>{clear();if(!unitSet)act=noAmt($('#b-sub').value);unitUI()};
     $('#b-name').addEventListener('input',clear);
     if(b){
       $('#b-chadd').onclick=()=>{const ch=$('#b-ch'),rows=ch.querySelectorAll('.chrow'),lastTo=rows.length?+rows[rows.length-1].querySelector('.c-t').value||0:0;
@@ -1055,14 +1114,15 @@ function openBook(id){
     $('#b-cancel').onclick=closeModal;
     $('#b-save').onclick=()=>{
       const name=$('#b-name').value.trim(),sid=$('#b-sub').value;
-      let unit=act?'활동':$('#b-unit').value;if(b&&!act&&unit===unitName(b))unit=b.unit;   // 옛 단위의 저장값은 바꾸지 않는다
+      let unit=act||ac()?'활동':$('#b-unit').value;if(b&&!act&&!ac()&&unit===unitName(b))unit=b.unit;   // 옛 단위의 저장값은 바꾸지 않는다
       if(!name){toast('교재 이름을 넣어 주세요');$('#b-name').focus();return}
       const twin=b&&b.sample?null:findBook(sid,name,b);
       if(twin&&!b){
         $('#b-dup').textContent=`«${twin.name}» 책은 이미 있어요. 요일과 쪽수는 주간 표의 ＋에서 넣어 주세요.`;$('#b-dup').hidden=false;return}
       if(twin&&!confirm(`«${twin.name}» 책이 이미 있어요. 한 권으로 합칠까요?\n계획과 기록은 모두 그대로 옮겨져요.`))return;
       if(!b){newBook(sid,name,unit);save();closeModal();render();toast('등록했어요. 요일은 주간 표의 ＋에서 넣어요');return}
-      const chapters=[...body.querySelectorAll('.chrow')].map(r=>({name:r.querySelector('.c-n').value.trim(),from:parseInt(r.querySelector('.c-f').value),to:parseInt(r.querySelector('.c-t').value)})).filter(c=>c.name&&c.from>0&&c.to>=c.from);
+      if(ac())flat(b);
+      const chapters=ac()?b.chapters:[...body.querySelectorAll('.chrow')].map(r=>({name:r.querySelector('.c-n').value.trim(),from:parseInt(r.querySelector('.c-f').value),to:parseInt(r.querySelector('.c-t').value)})).filter(c=>c.name&&c.from>0&&c.to>=c.from);
       if(b.unit!==unit)overTotal(b,Infinity);                 // 단위가 바뀌면 옛 전체 분량은 맞지 않는다
       Object.assign(b,{subjectId:sid,name,unit,chapters,paused:$('#b-pause').checked});
       if(twin)mergeBooks([twin,b]);
@@ -1130,7 +1190,7 @@ function vSet(){
       ${used?'<span class="mut" style="font-size:13px">사용 중</span>':`<button class="quiet" data-act="subDel" data-id="${s.id}">지우기</button>`}</div>`}).join('')}
     <button data-act="subAdd" style="margin-top:8px">과목 추가</button></section>
   <section><h2>예시 데이터</h2>${has?'<button data-act="sampleClear">예시 데이터 지우기</button>':'<button data-act="sampleLoad">예시 데이터 불러오기</button>'}</section>
-  <section><h2>백업 · 복원</h2><div class="acts" style="flex-wrap:wrap"><button data-act="export">백업 파일 받기</button><button data-act="import">백업에서 복원</button>${localStorage.getItem(BKEY)?'<button data-act="oldCopy">책 합치기 전 백업 받기</button>':''}${localStorage.getItem(LKEY)?'<button data-act="oldLine">쪽수 다시 잇기 전 백업 받기</button>':''}</div>
+  <section><h2>백업 · 복원</h2><div class="acts" style="flex-wrap:wrap"><button data-act="export">백업 파일 받기</button><button data-act="import">백업에서 복원</button>${localStorage.getItem(BKEY)?'<button data-act="oldCopy">책 합치기 전 백업 받기</button>':''}${localStorage.getItem(LKEY)?'<button data-act="oldLine">쪽수 다시 잇기 전 백업 받기</button>':''}${PLAIN.map(g=>localStorage.getItem(g.bk)?`<button data-act="oldPlain" data-g="${g.id}">«${g.name}»에 모으기 전 백업 받기</button>`:'').join('')}</div>
     <p class="mut" style="font-size:13px">기록은 이 기기의 브라우저에만 저장돼요. 가끔 백업해 두세요.</p>
     <button class="quiet" data-act="reset" style="margin-left:-8px">전체 초기화</button></section>`;
 }
@@ -1186,7 +1246,7 @@ function loadSample(){
 function dropSample(){
   S.tasks=S.tasks.filter(t=>!t.sample);S.books=S.books.filter(b=>!b.sample);
   S.tasks.forEach(t=>{if(t.carriedTo&&!task(t.carriedTo))t.carriedTo=null});
-  S.subjects=S.subjects.filter(s=>!s.id.startsWith('smp-')||EXTRA_SUBJECTS.some(x=>x[0]===s.name)||S.books.some(b=>b.subjectId===s.id));   // 예시가 만든 과목만
+  S.subjects=S.subjects.filter(s=>!s.id.startsWith('smp-')||noAmt(s.id)||S.books.some(b=>b.subjectId===s.id));   // 예시가 만든 과목만
 }
 function clearSample(){
   if(!confirm('예시 데이터(교재와 계획·기록)를 모두 지울까요?\n실제로 입력한 데이터는 그대로 남아요.'))return;
@@ -1209,6 +1269,7 @@ const ACT={
   addTask:el=>openTaskAdd(el.dataset.date,el.dataset.sub),
   edit:el=>openTaskEdit(el.dataset.id),
   tick:el=>toggleDone(el.dataset.id),
+  dtick:el=>{const id=el.dataset.id,d=task(id)?.date;toggleDone(id);if(d){openDay(d);document.querySelector(`#mbody .tick[data-id="${id}"]`)?.focus()}},
   mo:el=>{const n=+el.dataset.n;if(!n)U.month=today().slice(0,7);else{const[y,m]=U.month.split('-').map(Number),d=new Date(y,m-1+n,1);U.month=d.getFullYear()+'-'+pad(d.getMonth()+1)}render()},
   day:el=>openDay(el.dataset.date),
   goWeek:el=>{closeModal();U.ws=wkStart(el.dataset.date);U.tab='week';render();scrollTo(0,0)},
@@ -1218,6 +1279,7 @@ const ACT={
   apart:el=>{(S.apart=S.apart||[]).push([el.dataset.a,el.dataset.b]);save();render();toast('따로 두었어요')},
   oldCopy:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([localStorage.getItem(BKEY)||''],{type:'application/json'}));a.download='학습관리-합치기전-백업.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)},
   oldLine:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([localStorage.getItem(LKEY)||''],{type:'application/json'}));a.download='학습관리-쪽수잇기전-백업.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)},
+  oldPlain:el=>{const g=PLAIN.find(g=>g.id===el.dataset.g);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([localStorage.getItem(g.bk)||''],{type:'application/json'}));a.download=`학습관리-${g.name}모으기전-백업.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)},
   editBook:el=>openBook(el.dataset.id),
   bookOpen:el=>{U.book=el.dataset.id;render();scrollTo(0,0)},
   bookBack:()=>{U.book=null;render();scrollTo(0,0)},
@@ -1234,8 +1296,8 @@ const ACT={
       let d;try{d=JSON.parse(txt)}catch(e){alert('백업 파일을 읽지 못했어요');return}
       if(!d||!d.ver||!Array.isArray(d.tasks)||!Array.isArray(d.books)){alert('이 앱의 백업 파일이 아니에요');return}
       if(!confirm(`백업(교재 ${d.books.length}권 · 계획/기록 ${d.tasks.length}건)으로 지금 데이터를 바꿀까요?`))return;
-      S=d;addSubjects(S);save();tidy();U.book=null;render();toast('백업에서 되살렸어요')})};i.click()},
-  reset:()=>{if(!confirm('모든 교재·계획·기록을 지울까요? 되돌릴 수 없어요.'))return;if(!confirm('정말 전부 지울까요? 먼저 백업을 받아 두시길 권해요.'))return;S=blank();save();render();toast('초기화했어요')},
+      S=d;addSubjects(S);save();tidy();gather();U.book=null;render();toast('백업에서 되살렸어요')})};i.click()},
+  reset:()=>{if(!confirm('모든 교재·계획·기록을 지울까요? 되돌릴 수 없어요.'))return;if(!confirm('정말 전부 지울까요? 먼저 백업을 받아 두시길 권해요.'))return;S=blank();gather();U.book=null;save();render();toast('초기화했어요')},
 };
 const CHG={
   place:el=>{if(!el.value)return;const t=task(el.dataset.id),n=t&&carry(t,el.value);if(!n)return;save();render();toast(`${fmtMDW(n.date)}에 ${uN(tb(n),amt(n))} 배치했어요`)},
@@ -1247,11 +1309,12 @@ const CHG={
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.tagName==='INPUT'||el.tagName==='SELECT')return;const f=ACT[el.dataset.act];if(f){e.preventDefault();f(el,e)}});
 document.addEventListener('change',e=>{const el=e.target,f=el.dataset&&CHG[el.dataset.act];if(f)f(el)});
-window.addEventListener('storage',e=>{if(e.key===KEY){S=load();tidy();render()}});   // 다른 탭에서 바꾸면 같이 갱신
+window.addEventListener('storage',e=>{if(e.key===KEY){S=load();tidy();gather();render()}});   // 다른 탭에서 바꾸면 같이 갱신
 window.addEventListener('resize',()=>{if(U.tab==='week')fitNames()});
-const joined=tidy();
+const joined=tidy(),gathered=gather();
 render();
-if(relined)toast('쪽수를 날짜 순서대로 다시 이었어요. 기록은 그대로예요');
+if(gathered)toast('피아노 · 미술 같은 과목을 «학원» 하나로 모았어요. 기록은 그대로예요');
+else if(relined)toast('쪽수를 날짜 순서대로 다시 이었어요. 기록은 그대로예요');
 else if(joined)toast(`겹친 책 ${joined}권을 한 권으로 합쳤어요. 기록은 그대로예요`);
 </script>
 </body>
