@@ -75,7 +75,9 @@ section{margin-top:32px}
 .wk .band th{height:auto;text-align:left;font-size:15px;font-weight:700;padding:8px 14px;border-left:5px solid var(--c);background:color-mix(in srgb,var(--c) 14%,#fff)}
 .wk td button{min-height:56px}
 .it{height:100%;display:flex;flex-direction:column}
-.it+.it{border-top:1px dashed var(--line)}
+.it+.it,.wk tr:not(.band)+tr .cl{border-top:1px dashed var(--line)}
+/* 같은 과목 안 줄 사이는 칸 실선을 빼고 위 점선만. 과목 띠 위아래 · 요일 세로줄은 실선 그대로 */
+.wk tbody tr:not(.band):not(:last-child) td{border-bottom:0}.wk tr:not(.band)+tr td{border-top:0}
 .wk .it .go{flex:1;height:auto;min-height:44px;padding:0 4px 9px;justify-content:flex-start}
 .wk .tick{flex:none;height:38px;min-height:0;padding:0;touch-action:manipulation}
 .tick i{width:20px;height:20px;border:1.5px solid #9aa1ab;border-radius:5px;background:#fff;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:14px;font-weight:700;line-height:1;color:#fff}
@@ -267,7 +269,7 @@ section{margin-top:32px}
 #sheet .range{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font-size:calc(var(--k)*13pt);font-weight:700;margin:calc(var(--k)*5px) 0 calc(var(--k)*9px)}#sheet .range .sub{margin:0;font-weight:500}#sheet .range>:last-child{text-align:right;color:#666;font-size:.88em}
 #sheet table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;border:1.5px solid #d6d6d6;border-radius:16px;overflow:hidden}
 #sheet th,#sheet td{border:0 solid #e0e0e0;border-width:0 1px 1px 0;font-size:calc(var(--k)*11.5pt);padding:0}
-#sheet tr>:last-child{border-right:0}#sheet .star td{border-bottom:0}
+#sheet .row td{position:relative}#sheet .row:not(:last-child) td{border-bottom:0}#sheet .row+.row td::before{content:'';position:absolute;left:0;right:0;top:0;border-top:1px dashed #e0e0e0}#sheet tr>:last-child{border-right:0}#sheet .star td{border-bottom:0}
 #sheet thead th{height:calc(var(--k)*37px);background:#f1f1f1;text-align:center;font-size:calc(var(--k)*15pt);font-weight:800}#sheet thead small{font-size:.62em;font-weight:500;color:#777;margin-left:5px}#sheet thead .sat{color:#3b78c9}#sheet thead .sun{color:#d9534f}
 #sheet .sec th{height:calc(var(--k)*30px);text-align:left;font-size:calc(var(--k)*12.5pt);font-weight:700;padding:0 12px;background:color-mix(in srgb,var(--c) 15%,#fff);border-left:6px solid color-mix(in srgb,var(--c) 75%,#fff)}#sheet .sec i{display:inline-block;width:1.7em;font-style:normal}
 #sheet .row td{height:calc(var(--k)*41px);vertical-align:middle;text-align:center}
