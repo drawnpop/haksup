@@ -194,6 +194,7 @@ section{margin-top:32px}
 .ck input{width:18px;height:18px;margin:0}
 .uact{font-size:13px;color:var(--mut)}.uact div{color:var(--ink);font-size:14px;margin-top:4px;min-height:38px;display:flex;align-items:center;gap:10px;white-space:nowrap}.uact[hidden]{display:none}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tot{margin-top:4px;display:flex;align-items:center;gap:12px}.tot input{width:120px}.tot b{color:var(--ink);font-size:15px}
 .grid7{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .grid7 input{text-align:center;padding:8px 0}.grid7 label{text-align:center}
 .chrow{display:grid;grid-template-columns:1fr 62px 62px 32px;gap:5px;margin-bottom:6px}
@@ -394,8 +395,8 @@ section{margin-top:32px}
 'use strict';
 /* ───────── 데이터 ───────── */
 const KEY='haksup-app-v1';
-const UNITS=['페이지','차시'];   // 고르는 단위. 저장값에는 «활동»(분량 없이 «했다/안 했다»만 · 독서 · 피아노)과 옛 단위(회차 · 문제 …)도 있다
-const unitName=b=>b.unit==='페이지'||b.unit==='활동'?b.unit:'차시';   // 옛 단위는 저장값을 그대로 두고 화면에서만 차시
+const UNITS=['페이지','회차'];   // 고르는 단위. 저장값에는 «활동»(분량 없이 «했다/안 했다»만 · 독서 · 피아노)도 있다. 옛 단위(차시 · 문제 …)는 toSess() 가 회차로 옮긴다
+const unitName=b=>b.unit==='페이지'||b.unit==='활동'?b.unit:'회차';
 const UND=[null,{n:'잘 이해함'},{n:'대체로 이해함'},{n:'도움이 필요함'},{n:'다시 학습 필요'}];
 const UNDHEX=[null,'#dde0e4','#aab0b9','#6b7280','#1f2328'];   // 이해도는 무채색 (색은 과목에만)
 const DOW=['월','화','수','목','금','토','일'];
@@ -450,7 +451,33 @@ const nkey=n=>String(n).normalize('NFC').replace(/\s+/g,'');        // 띄어쓰
 const findBook=(sid,name,not)=>S.books.find(b=>b!==not&&!b.sample&&b.subjectId===sid&&nkey(b.name)===nkey(name));
 const newBook=(sid,name,unit)=>{const b={id:uid(),createdAt:today(),subjectId:sid,name,unit,startDone:0,startDate:today(),schedule:[0,0,0,0,0,0,0],chapters:[],paused:false,fill:DOW.map(()=>wkStart(today()))};S.books.push(b);return b};
 /* 전에 넣은 전체 분량보다 뒤쪽을 적으면 그 숫자는 맞지 않는 것 */
-function overTotal(b,to){if(b.total>0&&to>b.total){b.oldTotal=b.total;delete b.total;b.startDone=Math.max(0,b.startDone||0)}}
+function overTotal(b,to){if(b.total>0&&to>b.total){b.oldTotal=b.total;delete b.total;delete b.pos;b.startDone=Math.max(0,b.startDone||0)}}
+/* 책 정보에 적은 총 회차 · 총 쪽수(b.pos)보다 뒤는 계획에 넣지 않는다 */
+const fits=(b,to)=>{if(!b.pos||to<=b.total)return true;toast(`${totTxt(b)}를 넘어요. 교재 정보에서 고칠 수 있어요`.replace('쪽를','쪽을'));return false};
+/* 총 회차 · 총 쪽수를 적거나(n) 비운다(0). b.pos = 진도를 «끝낸 마지막 자리»로 센다 (전에 있던 전체 분량은 한 양을 더해서 센다) */
+function setTotal(b,n){
+  const was=b.total>0?b.total:0,hit=was&&pointer(b)>=was,T=today(),cw=wkStart(T);if(n===was)return;
+  if(was&&!b.pos){const p=progress(b);overTotal(b,Infinity);if(p>progress(b))b.startDone=p}
+  if(n){b.total=n;b.pos=true}else{delete b.total;delete b.pos}
+  const ts=lineOf(b),more=hit&&(!n||n>was);
+  if(more){                                                  // 책 끝에서 멈췄던 매주 반복을 다시 잇는다
+    for(const t of ts)if(t.auto&&!still(t)&&t.date>=T&&t.to===was)t.to=Math.max(t.to,t.from+(+b.schedule?.[dow(t.date)]||0));
+    if(b.fill)b.fill=DOW.map((_,i)=>ts.filter(t=>dow(t.date)===i&&t.date>=cw).map(t=>wkStart(t.date)).pop()||(addD(cw,i)<T?cw:addD(cw,-7)));
+  }
+  if(more||ts.some(t=>t.to>cap(b)))line(b,T);
+}
+/* 단위를 바꿀 때 지난 기록은 옛 단위(t.unit)로 남기고 새 단위는 처음부터 센다. 앞으로의 계획은 회차면 하루 1회씩, 쪽이면 책 이름만 */
+function splitUnit(b,u){
+  const T=today(),sess=u==='회차',days=dayOn(b),on=DOW.map((_,i)=>repOn(b,i)&&+b.schedule[i]>0);
+  let n=Math.max(0,...bTasks(b.id).filter(t=>t.unit&&unitName(t)===u).map(t=>t.to));
+  for(const t of bTasks(b.id)){
+    if(t.unit)continue;
+    if(t.kind!=='new'||t.date<T||hasRec(t)||t.dropped){t.unit=b.unit;continue}
+    delete t.pin;if(t.blank)continue;
+    if(sess){t.from=n;t.to=++n}else Object.assign(t,BLANK);
+  }
+  Object.assign(b,{days,free:DOW.map((_,i)=>!!b.free?.[i]||(!sess&&on[i])),schedule:on.map(x=>x&&sess?1:0),startDone:0});delete b.at;
+}
 const left=t=>Math.max(0,amt(t)-(t.done||0));
 const byDate=(a,b)=>a.date<b.date?-1:a.date>b.date?1:(subjIdx(a)-subjIdx(b))||(a.from-b.from);
 function subjIdx(t){const b=book(t.bookId);return b?S.subjects.findIndex(s=>s.id===b.subjectId):99}
@@ -495,13 +522,16 @@ const dayOn=b=>DOW.map((_,i)=>Array.isArray(b.days)?!!b.days[i]:+b.schedule?.[i]
 const dayTxt=b=>dayOn(b).map((on,i)=>on?DOW[i]+(b.unit!=='활동'&&+b.schedule?.[i]?' '+b.schedule[i]:''):'').filter(Boolean).join(' · ')||'없음';
 const hasRec=t=>t.done!=null||t.complete||!!(t.carriedTo||t.und||t.memo||t.wrong||t.review);
 const weekly=b=>(b.schedule||[]).reduce((a,c)=>a+(+c||0),0);
-const cap=b=>b.total>0?b.total:Infinity;      // 전체 분량은 전에 넣은 교재에만 있다
+const cap=b=>b.total>0?b.total:Infinity;      // 전체 분량(총 회차 · 총 쪽수)은 안 적어도 된다
+const reached=(b,p=0)=>S.tasks.reduce((m,t)=>own(b,t)&&!t.blank&&t.done>0?Math.max(m,t.from+t.done):m,Math.max(0,p));
 function progress(b){
-  if(!(b.total>0))return S.tasks.reduce((m,t)=>own(b,t)&&!t.blank&&t.done>0?Math.max(m,t.from+t.done):m,Math.max(0,b.startDone||0));   // 끝낸 마지막 자리
+  if(!(b.total>0)||b.pos)return Math.min(cap(b),reached(b,b.startDone||0));   // 끝낸 마지막 자리
   let s=b.startDone||0;for(const t of S.tasks)if(own(b,t))s+=(t.done||0);return Math.max(0,Math.min(b.total,s))}
 function pointer(b){let p=Math.max(b.startDone||0,progress(b),b.at||0);for(const t of S.tasks)if(own(b,t)&&t.to>p)p=t.to;return Math.min(p,cap(b))}
-function fmtRange(b,from,to){if(to<=from)return '-';const a=from+1,z=to,r=a===z?`${a}`:`${a}~${z}`;return b.unit==='활동'?`${r}번째`:b.unit==='페이지'?`p.${r}`:`${r}차시`}
-const uN=(b,n)=>b.unit==='활동'?`${n}번`:b.unit==='페이지'?`${n}쪽`:`${n}차시`;
+function fmtRange(b,from,to){if(to<=from)return '-';const a=from+1,z=to,r=a===z?`${a}`:`${a}~${z}`;return b.unit==='활동'?`${r}번째`:b.unit==='페이지'?`p.${r}`:`${r}회`}
+const uN=(b,n)=>b.unit==='활동'?`${n}번`:b.unit==='페이지'?`${n}쪽`:`${n}회`;
+const totTxt=b=>'총 '+uN(b,b.total)+(unitName(b)==='회차'?'차':'');      // 총 36회차 · 총 120쪽
+const eun=x=>x+(x.endsWith('회')?'는':'은');
 const isMiss=t=>!t.complete&&t.date<today();
 function status(t){if(t.complete)return 'done';if(t.date<today())return 'missed';if((t.done||0)>0)return 'partial';return 'plan'}
 
@@ -660,13 +690,14 @@ function mergeBooks(bs){
     createdAt:pickMin('createdAt'),startDate:pickMin('startDate'),fill:DOW.map((_,i)=>bs.map(b=>b.fill?.[i]||cw).sort().pop()),
     paused:!live.length&&bs.some(b=>b.paused),chapters:[...new Map(sb.flatMap(b=>b.chapters||[]).map(c=>[JSON.stringify([c.name,c.from,c.to]),c])).values()]};
   for(const b of bs)for(const t of ts(b)){if(!t.unit&&!same(b))t.unit=b.unit;t.bookId=keep.id}
-  for(const k of['total','finishedOn','adjustedAt'])delete keep[k];
+  const pos=sb.some(b=>b.pos);
+  for(const k of['total','pos','finishedOn','adjustedAt'])delete keep[k];
   Object.assign(keep,o);if(adj)keep.adjustedAt=adj;
   if(ends&&!live.length&&!keep.paused)keep.finishedOn=ends;
   const mine=S.tasks.filter(t=>own(keep,t));
   if(total&&mine.every(t=>t.to<=total)){                     // 전체 분량이 여전히 맞을 때만 남긴다
     const at=Math.min(total,mine.reduce((m,t)=>t.done>0?Math.max(m,t.from+t.done):m,prog));
-    keep.total=total;keep.startDone=at-mine.reduce((a,t)=>a+(t.done||0),0);
+    keep.total=total;if(pos){keep.pos=true;keep.startDone=at>reached(keep,start)?at:start}else keep.startDone=at-mine.reduce((a,t)=>a+(t.done||0),0);
   }
   const gone=bs.slice(1);S.books=S.books.filter(b=>!gone.includes(b));
   const to=id=>gone.some(b=>b.id===id)?keep.id:id;
@@ -695,6 +726,14 @@ function settle(b){
     const h=rest[0],a=amt(h);h.from=Math.min(...typed);h.to=h.from+a;h.pin=true;
   }
   line(b,from);
+}
+/* 옛 단위(차시 · 문제 …)를 회차로. 숫자 · 기록은 그대로 두고 단위 이름만 바꾼다. 바꾸기 전 데이터를 한 벌 남긴다 */
+const SKEY=KEY+'-before-session';
+function toSess(){
+  const odd=x=>x.unit!=='회차'&&unitName(x)==='회차',xs=[...S.books.filter(odd),...S.tasks.filter(t=>t.unit&&odd(t))];
+  if(!xs.length)return 0;
+  try{if(!localStorage.getItem(SKEY))localStorage.setItem(SKEY,JSON.stringify(S))}catch(e){return 0}   // 백업을 못 남기면 손대지 않는다 (화면에는 회차로 보인다)
+  xs.forEach(x=>{x.unit='회차'});save();return xs.length;
 }
 let relined=false;
 function tidy(){
@@ -732,7 +771,7 @@ function flat(b){
     else t.unit=b.unit;
   }
   Object.assign(b,{unit:'활동',days:dayOn(b),schedule:on.map(x=>x?1:0),startDone:0,chapters:[]});
-  for(const k of['total','oldTotal','free','at'])delete b[k];
+  for(const k of['total','pos','oldTotal','free','at'])delete b[k];
 }
 /* 앱을 열 때 한 번 : «숙제» · «학원» 과목과 정해 둔 책을 더하고, 옛 피아노 · 미술 · 빠띠쉐 · 음악줄넘기 과목의 책을 계획 · 기록째 학원으로 옮긴다.
    빈 옛 과목은 S.hiddenSubjects 로 치운다. 나중에 지운 책은 되살리지 않는다. 옮긴 책 수를 돌려준다 */
@@ -784,6 +823,7 @@ function gatherOne(g){
 function doneDate(b){
   if(b.finishedOn)return b.finishedOn;
   if(progress(b)<cap(b))return null;
+  if(b.pos)return bTasks(b.id).find(t=>own(b,t)&&t.done>0&&t.from+t.done>=b.total)?.date||null;
   let s=b.startDone||0;
   for(const t of bTasks(b.id).filter(t=>own(b,t))){s+=(t.done||0);if(s>=b.total)return t.date}
   return null;
@@ -791,6 +831,7 @@ function doneDate(b){
 function plannedEnd(b){
   if(!weekly(b)||!(b.total>0))return null;
   let p=Math.max(0,b.startDone||0),d=b.startDate||today();
+  if(b.pos){const ts=lineOf(b),e=ts.find(t=>t.to>=b.total),z=ts[ts.length-1];if(e)return e.date;p=Math.max(progress(b),z?z.to:0);d=z&&z.date>=today()?addD(z.date,1):today()}
   for(let i=0;i<2000;i++){p+=+b.schedule[dow(d)]||0;if(p>=b.total)return d;d=addD(d,1)}
   return null;
 }
@@ -866,7 +907,7 @@ function ask(title,lines,acts){
 }
 const stepper=(id,v,unit,min,ph='')=>`<div class="step"><button type="button" data-step="-1" data-for="${id}" aria-label="줄이기">−</button><input type="number" id="${id}" min="${min}" inputmode="numeric" value="${v}" placeholder="${ph}"><button type="button" data-step="1" data-for="${id}" aria-label="늘리기">+</button><span>${unit}</span></div>`;
 function bindSteps(body){body.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{const i=body.querySelector('#'+b.dataset.for);i.value=Math.max(+i.min,(parseInt(i.value)||0)+ +b.dataset.step);i.dispatchEvent(new Event('input'))})}
-const uName=b=>b.unit==='페이지'?'쪽':b.unit==='활동'?'번':'차시';
+const uName=b=>b.unit==='페이지'?'쪽':b.unit==='활동'?'번':'회';
 const fmtK=s=>{const d=pd(s);return `${d.getMonth()+1}월 ${d.getDate()}일`};
 const who=()=>[S.settings.child,S.settings.grade].filter(Boolean).join(' · ');
 const nm=(b,extra='')=>{const s=subj(b.subjectId);return `<div class="nm"><i class="dot" style="--c:${s.color}"></i><span>${esc(s.name)} · <b>${esc(b.name)}</b>${b.sample?' <span class="tag">예시</span>':''}${extra}</span></div>`};
@@ -885,7 +926,7 @@ function render(){
 }
 function welcome(){
   return `<div class="empty"><h1>교재부터 등록해 주세요</h1>
-    <p class="mut">책은 처음 한 번만 등록해요. 요일과 쪽수는 주간 표의 ＋에서 넣어요.</p>
+    <p class="mut">책은 처음 한 번만 등록해요. 요일과 진도는 주간 표의 ＋에서 넣어요.</p>
     <div class="acts"><button class="primary big" data-act="addBook">교재 등록</button><button class="big" data-act="sampleLoad">예시로 둘러보기</button></div></div>`;
 }
 
@@ -939,7 +980,7 @@ function toggleDone(id){
 /* 칸 = 완료 네모 + 교재 이름 + 분량 */
 function cellAmt(b,t){
   if(b.unit==='활동'||t.blank||isPlain(b.subjectId))return '';
-  const u=b.unit==='페이지'?'쪽':'차시';
+  const u=b.unit==='페이지'?'쪽':'회';
   return (amt(t)===1?t.to:`${t.from+1}~<wbr>${t.to}`)+u;
 }
 function cellBtn(t){
@@ -1070,7 +1111,7 @@ function vWeek(){
   <table class="wk"><thead><tr>${days.map((d,i)=>`<th class="${d===T?'today':''}"><button data-act="day" data-date="${d}" aria-label="${fmtK(d)} ${DOW[i]}요일 보기 · 계획 추가">${DOW[i]}<small>${pd(d).getDate()}</small></button></th>`).join('')}</tr></thead>
   ${groups.map(g=>`<tbody style="--c:${g.s.color}"><tr class="band"><th colspan="7" scope="rowgroup">${esc(g.s.name)}</th></tr>
     ${g.ls.map(l=>`<tr>${days.map(d=>`<td><div class="cl">${(l.days.get(d)||[]).map(cellBtn).join('')}<button class="plus" data-act="addTask" data-date="${d}" data-sub="${g.s.id}" aria-label="${esc(g.s.name)} ${fmtK(d)} 계획 넣기">＋</button></div></td>`).join('')}</tr>`).join('')}</tbody>`).join('')}</table>
-  ${bare()?'<div class="empty" style="border:none;padding:28px 12px 0"><p class="mut">다른 과목 책은 처음 한 번만 등록해요. 요일과 쪽수는 이 표의 ＋에서 넣어요.</p><div class="acts"><button class="primary big" data-act="addBook">교재 등록</button><button class="big" data-act="sampleLoad">예시로 둘러보기</button></div></div>':''}
+  ${bare()?'<div class="empty" style="border:none;padding:28px 12px 0"><p class="mut">다른 과목 책은 처음 한 번만 등록해요. 요일과 진도는 이 표의 ＋에서 넣어요.</p><div class="acts"><button class="primary big" data-act="addBook">교재 등록</button><button class="big" data-act="sampleLoad">예시로 둘러보기</button></div></div>':''}
   <div class="acts np prt"><button data-act="printWeek">주간 인쇄</button><button data-act="printPick">하루 인쇄</button></div>
   <details class="more" ${U.more||!wt.length?'open':''}><summary data-act="more">계획 채우기 · 이월</summary>
     <div class="acts np"><button data-act="auto">매주 반복 계획 채우기</button><button data-act="copy">지난주 계획 그대로 가져오기</button></div>
@@ -1124,7 +1165,7 @@ function openTaskEdit(id){
   const plain=isPlain(b.subjectId)&&b.unit==='활동',fixed=!isNew||t.carriedTo,pages=!fixed&&b.unit!=='활동',rep=isNew&&!t.once&&own(b,t)&&repOn(b,dow(t.date)),ct=t.carriedTo&&task(t.carriedTo);
   openModal(`${s.name} · ${b.name}`,`${fmtK(t.date)} ${DOW[dow(t.date)]}요일 · ${STN[st3(t)]}${isNew?'':` · ${fmtMDW(t.origDate||t.date)}에서 이월`}`,`<div class="mb">
     <h4>계획</h4>
-    ${pages?`<div class="ln"><span>${b.unit==='페이지'?'쪽수':'차시'}</span>${spanIn('f-from','f-to',t.blank?'':t.from+1,t.blank?'':t.to,uName(b))}</div>`:''}
+    ${pages?`<div class="ln"><span>${b.unit==='페이지'?'쪽수':'회차'}</span>${spanIn('f-from','f-to',t.blank?'':t.from+1,t.blank?'':t.to,uName(b))}</div>`:''}
     <div class="ln" ${pages||plain?'hidden':''}><span>계획 분량</span>${fixed?`<b>${uN(b,a)}</b><input type="hidden" id="f-amt" value="${a}">`:stepper('f-amt',a,esc(uName(b)),1)}</div>
     <div class="ln" ${pages||plain?'hidden':''}><span id="f-rl">범위</span><b id="f-range">${fmtRange(b,t.from,t.to)}</b></div>
     ${isNew?'<div class="ln" id="f-nl"><span>다음 학습 시작</span><b id="f-next"></b></div>':''}
@@ -1140,7 +1181,7 @@ function openTaskEdit(id){
     <label>오답<textarea id="f-wrong" rows="1">${esc(t.wrong)}</textarea></label>
     <label>복습<textarea id="f-review" rows="1">${esc(t.review)}</textarea></label>
     <h4>부모 메모</h4><textarea id="f-memo" rows="2" aria-label="부모 메모">${esc(t.memo)}</textarea>
-    ${ct?`<p class="mut">남은 ${uN(b,amt(ct))}은 ${fmtMDW(ct.date)}에 배치했어요.</p>`:isMiss(t)&&left(t)>0?`<label class="ck" style="margin-top:14px"><input type="checkbox" id="f-drop" ${t.dropped?'checked':''}>남은 분량은 이월하지 않기</label>`:''}
+    ${ct?`<p class="mut">남은 ${eun(uN(b,amt(ct)))} ${fmtMDW(ct.date)}에 배치했어요.</p>`:isMiss(t)&&left(t)>0?`<label class="ck" style="margin-top:14px"><input type="checkbox" id="f-drop" ${t.dropped?'checked':''}>남은 분량은 이월하지 않기</label>`:''}
     </div><div class="mf"><button class="quiet" id="f-del">계획 지우기</button><span class="sp"></span><button class="primary big" id="f-save">저장</button></div>`,
   body=>{
     const $=q=>body.querySelector(q),none=()=>pages&&!$('#f-from').value&&!$('#f-to').value,val=()=>none()?0:Math.max(1,parseInt($('#f-amt').value)||1),from=()=>pages?Math.max(0,(parseInt($('#f-from').value)||t.from+1)-1):t.from;
@@ -1161,7 +1202,7 @@ function openTaskEdit(id){
       const nx=later.length&&!(ch&&re)?later[0].from:to;
       $('#f-next').textContent=nx>=cap(b)?'없음 (교재 끝)':fmtRange(b,nx,nx+1);
       if(re){let p=to;$('#f-prev').textContent=later.slice(0,4).map(x=>{const z=Math.min(cap(b),p+amt(x)),r=z>p?`${fmtMDW(x.date)} ${fmtRange(b,p,z)}`:'';p=z;return r}).filter(Boolean).join(', ')+(later.length>4?' …':'')}
-      else $('#f-prev').textContent=to<later[0]?.from?`${fmtRange(b,to,later[0].from)}은 계획에서 빠져요.`:to>later[0]?.from?`${fmtRange(b,later[0].from,to)}은 뒤 계획과 겹쳐요.`:'뒤 계획은 그대로예요.';
+      else $('#f-prev').textContent=to<later[0]?.from?`${eun(fmtRange(b,to,later[0].from))} 계획에서 빠져요.`:to>later[0]?.from?`${eun(fmtRange(b,later[0].from,to))} 뒤 계획과 겹쳐요.`:'뒤 계획은 그대로예요.';
     };
     if(pages)['#f-from','#f-to'].forEach(q=>$(q).addEventListener('input',()=>{$('#f-amt').value=Math.max(1,(parseInt($('#f-to').value)||0)-from());show()}));
     $('#f-amt').addEventListener('input',show);body.querySelectorAll('input[name=rf]').forEach(i=>i.onchange=show);show();
@@ -1172,7 +1213,7 @@ function openTaskEdit(id){
       const t=task(id);if(!t){closeModal();render();return}
       const B=book(t.bookId),head=lineOf(B)[0]===t;let hand=false,cut=false,filled=false,was;
       if(none()){if(!t.blank){was=t.from;delete t.auto;delete t.pin;Object.assign(t,BLANK);cut=true}}
-      else if(pages){const v=readSpan($('#f-from'),$('#f-to'));if(!v)return;
+      else if(pages){const v=readSpan($('#f-from'),$('#f-to'));if(!v||(own(B,t)&&!fits(B,v[1])))return;
         if(t.blank){filled=true;const h=lineOf(B)[0],p=startAt(B,t.date,v[1]-v[0]);if(h&&h.date>t.date&&h.from===v[0])delete h.pin;filled=h&&p===v[0]?'flow':'pin';delete t.blank}
         if(v[0]!==t.from||v[1]!==t.to){delete t.auto;t.pin=hand=true}t.from=v[0];$('#f-amt').value=v[1]-v[0];if(own(B,t))overTotal(B,v[1])}
       const to=pages?t.from+val():Math.min(cap(b),t.from+val()),d0=t.date;
@@ -1228,7 +1269,7 @@ function openTaskAdd(date,sid){
     const $=q=>body.querySelector(q),unit=()=>fresh?(noAmt(sid)?'활동':$('#a-unit').value):book(bid)?.unit,rep=()=>$('input[name=ar]:checked').value==='1';
     const hint=()=>{
       const f=parseInt($('#a-from').value)||0,z=parseInt($('#a-to').value)||f,u=uName({unit:unit()}),n=unit()==='활동'||!f||z<f?'':`${z-f+1}${u}씩 `;
-      $('#a-hint').textContent=none()?`${rep()?'매주':'이번 주'} ${dayN()}에 책 이름만 들어가요. 쪽수는 나중에 칸을 눌러 적어도 돼요.`:!rep()?(on.size>1?`이번 주 ${dayN()}에 ${n?n+'날짜 순서대로 이어서 ':''}한 번씩만 넣어요.`:'이 날 한 번만 넣어요.'):n?`매주 ${dayN()}에 ${n}날짜 순서대로 이어서 들어가요. 칸을 누르면 고칠 수 있어요.`:`매주 ${dayN()}에 저절로 들어가요.`};
+      $('#a-hint').textContent=none()?`${rep()?'매주':'이번 주'} ${dayN()}에 책 이름만 들어가요. ${u==='쪽'?'쪽수':'회차'}는 나중에 칸을 눌러 적어도 돼요.`:!rep()?(on.size>1?`이번 주 ${dayN()}에 ${n?n+'날짜 순서대로 이어서 ':''}한 번씩만 넣어요.`:'이 날 한 번만 넣어요.'):n?`매주 ${dayN()}에 ${n}날짜 순서대로 이어서 들어가요. 칸을 누르면 고칠 수 있어요.`:`매주 ${dayN()}에 저절로 들어가요.`};
     const none=()=>unit()!=='활동'&&!$('#a-from').value&&!$('#a-to').value;
     const dates=()=>[...on].sort().map(k=>addD(ws,k)),dayN=()=>[...on].sort().map(k=>DOW[k]).join('·')+'요일';
     const has=k=>k!==i&&!!bid&&S.tasks.some(t=>t.bookId===bid&&t.kind==='new'&&t.date===addD(ws,k));
@@ -1240,7 +1281,7 @@ function openTaskAdd(date,sid){
       base=b?startAt(b,d,n):0;if(typed)return;
       $('#a-from').value=n?base+1:'';$('#a-to').value=n?base+n:'';
     };
-    const unitUI=()=>{const u=uName({unit:unit()});$('#a-rest').hidden=!bid&&!fresh;$('#a-am').hidden=unit()==='활동';$('#a-q').innerHTML=(u==='쪽'?'몇 쪽 풀까요':'몇 차시 할까요')+' <span class="mut" style="font-weight:400">안 써도 돼요</span>';
+    const unitUI=()=>{const u=uName({unit:unit()});$('#a-rest').hidden=!bid&&!fresh;$('#a-am').hidden=unit()==='활동';$('#a-q').innerHTML=(u==='쪽'?'몇 쪽 풀까요':'몇 회 할까요')+' <span class="mut" style="font-weight:400">안 써도 돼요</span>';
       $('#a-am').querySelectorAll('.span span').forEach((x,k)=>x.textContent=k?u:u+' ~');hint()};
     const draw=()=>{
       const bs=S.books.filter(b=>b.subjectId===sid&&((!b.paused&&!isOver(b))||b.id===bid));
@@ -1267,7 +1308,7 @@ function openTaskAdd(date,sid){
         b=findBook(sid,made);
         if(b&&unitName(b)!==unitName({unit:u})){bid=b.id;fresh=false;draw();toast('이미 있는 책이라 그 책을 골라 뒀어요');return}
       }
-      const nil=none(),v=u==='활동'||nil?null:readSpan($('#a-from'),$('#a-to'));if(u!=='활동'&&!nil&&!v)return;
+      const nil=none(),v=u==='활동'||nil?null:readSpan($('#a-from'),$('#a-to'));if(u!=='활동'&&!nil&&!v)return;if(b&&v&&!fits(b,v[1]))return;
       const had=!!b;if(!b)b=newBook(sid,made,u);
       if(v)overTotal(b,v[1]);
       const ds7=dates(),n=v?v[1]-v[0]:1,p0=startAt(b,ds7[0],n),p=v?v[0]:p0,h=lineOf(b)[0];
@@ -1303,7 +1344,7 @@ function openDay(d){
   const ts=weekList(wkStart(d)).filter(t=>t.date===d);
   openModal(`${fmtK(d)} ${DOW[dow(d)]}요일`,ts.length?`계획 ${ts.length} · 완료 ${ts.filter(t=>t.complete).length}`:'계획이 없어요',`<div class="mb">
     ${ts.map(t=>{const b=tb(t),s=subj(b.subjectId);return `<div class="dl"><button class="tick" role="checkbox" aria-checked="${!!t.complete}" data-act="dtick" data-id="${t.id}" aria-label="${esc(b.name)} 완료"><i>${t.complete?'✓':''}</i></button><button class="drow" data-act="edit" data-id="${t.id}"><div class="nm"><i class="dot" style="--c:${s.color}"></i><span style="flex:1">${esc(s.name)} · ${esc(b.name)}</span><span>${SYM[st3(t)]} ${STN[st3(t)]}</span></div>
-      <div class="meta">계획 ${t.blank?'쪽수 없음':fmtRange(b,t.from,t.to)}${t.kind==='carry'?' (이월)':''} · 실제 ${t.done==null?'기록 없음':uN(b,t.done)}${t.und?` · ${UND[t.und].n}`:''}</div>
+      <div class="meta">계획 ${t.blank?(b.unit==='페이지'?'쪽수':'회차')+' 없음':fmtRange(b,t.from,t.to)}${t.kind==='carry'?' (이월)':''} · 실제 ${t.done==null?'기록 없음':uN(b,t.done)}${t.und?` · ${UND[t.und].n}`:''}</div>
       ${[['오답',t.wrong],['복습',t.review],['메모',t.memo]].filter(x=>x[1]).map(x=>`<div class="meta">${x[0]}: ${esc(x[1])}</div>`).join('')}</button></div>`}).join('')}</div>
     <div class="mf"><button data-act="addTask" data-date="${d}">계획 추가</button><span class="sp"></span><button data-act="goWeek" data-date="${d}">이 주 열기</button></div>`);
 }
@@ -1314,7 +1355,7 @@ const bBadge=b=>`<span class="tag ${bState(b)==='진행 중'?'':'on'}">${bState(
 const pct1=b=>(progress(b)/b.total*100).toFixed(1).replace(/\.0$/,'');
 const nextTxt=b=>{
   if(isPlain(b.subjectId))return '–';
-  if(!(b.total>0)&&!doneDate(b)){const t=bTasks(b.id).find(t=>own(b,t)&&!t.complete&&!t.carriedTo&&!t.dropped&&left(t)>0),x=t?t.from+(t.done||0):pointer(b);return fmtRange(b,x,x+1)}
+  if((!(b.total>0)||b.pos)&&!doneDate(b)){const t=bTasks(b.id).find(t=>own(b,t)&&!t.complete&&!t.carriedTo&&!t.dropped&&left(t)>0),x=t?t.from+(t.done||0):pointer(b);return x>=cap(b)?'–':fmtRange(b,x,x+1)}
   const p=progress(b);return doneDate(b)||p>=b.total?'–':fmtRange(b,p,p+1)};
 function vBooks(){
   if(U.book&&book(U.book))return vBook(book(U.book));
@@ -1323,7 +1364,7 @@ function vBooks(){
   if(!list.length)return welcome();
   const tot=list.some(b=>b.total>0);            // 전체 분량이 있는 교재가 없으면 진도율 칸도 없다
   return `<div class="bar"><h1>교재 관리</h1><button class="primary big" data-act="addBook">교재 등록</button></div>
-  <p class="lead">책 한 권이 한 줄이에요. 요일과 쪽수는 주간 표의 ＋에서 넣어요.</p>
+  <p class="lead">책 한 권이 한 줄이에요. 요일과 진도는 주간 표의 ＋에서 넣어요.</p>
   ${lookAlike().map(([a,b])=>`<div class="ask" role="group" aria-label="비슷한 책"><p><b>${esc(subj(a.subjectId).name)}</b> «${esc(a.name)}» · «${esc(b.name)}»</p><p><b>이 둘을 한 권으로 합칠까요?</b></p><p class="mut">합치면 «${esc(b.name)}» 한 권이 되고, 계획과 기록은 모두 그대로 옮겨져요.</p><div class="acts"><button class="primary" data-act="join" data-a="${a.id}" data-b="${b.id}">합치기</button><button data-act="apart" data-a="${a.id}" data-b="${b.id}">따로 두기</button></div></div>`).join('')}
   <table class="t"><thead><tr><th>과목 · 교재</th>${tot?'<th class="n hm">전체</th>':''}<th class="n hm">현재 완료</th>${tot?'<th style="width:26%">진도율</th>':''}<th class="n">다음 시작</th><th class="n">상태</th></tr></thead><tbody>
   ${list.map(b=>{const s=subj(b.subjectId);return `<tr class="go" data-act="bookOpen" data-id="${b.id}"><td><div class="nm"><i class="dot" style="--c:${s.color}"></i><span><button class="linkish" data-act="bookOpen" data-id="${b.id}">${esc(s.name)} · ${esc(b.name)}</button>${b.sample?' <span class="tag">예시</span>':''}<small class="sm mut">${b.total>0?`${uN(b,progress(b))} / ${uN(b,b.total)}`:progress(b)?uN(b,progress(b)):''}</small></span></div></td>
@@ -1340,7 +1381,7 @@ function vBook(b){
   <div class="bar"><div class="nm" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><i class="dot" style="--c:${s.color}"></i><h1>${esc(b.name)}</h1>${bBadge(b)}</div>
     <div class="acts" style="flex-wrap:wrap"><button data-act="editBook" data-id="${b.id}">교재 정보 수정</button>${b.total>0?`<button data-act="editProg" data-id="${b.id}">완료 진도 수정</button>`:''}<button data-act="finish" data-id="${b.id}">${b.finishedOn?'완독 취소':'완독 처리'}</button></div></div>
   ${b.total>0?`<div class="rate"><div class="pb" style="--c:${s.color};height:8px"><i style="width:${pct1(b)}%"></i></div><b>${pct1(b)}%</b></div>`:''}
-  <section><h2>기본 정보</h2><div class="two"><dl class="kv"><dt>과목</dt><dd>${esc(s.name)}</dd>${b.total>0?`<dt>전체 분량</dt><dd>${uN(b,b.total)}</dd>`:''}<dt>완료 진도</dt><dd>${b.total>0||p?uN(b,p):'–'}</dd>${dd&&!(b.total>0)?`<dt>완독일</dt><dd>${fmtYMD(dd)}</dd>`:''}</dl>
+  <section><h2>기본 정보</h2><div class="two"><dl class="kv"><dt>과목</dt><dd>${esc(s.name)}</dd>${b.total>0?`<dt>전체 분량</dt><dd>${totTxt(b)}</dd>`:''}<dt>완료 진도</dt><dd>${b.total>0?`${uN(b,p)} / ${uN(b,b.total)}`:p?uN(b,p):'–'}</dd>${dd&&!(b.total>0)?`<dt>완독일</dt><dd>${fmtYMD(dd)}</dd>`:''}</dl>
     <dl class="kv"><dt>다음 시작</dt><dd>${nextTxt(b)}</dd><dt>진도 단위</dt><dd>${b.unit==='활동'?'분량 없음':unitName(b)}</dd><dt>매주 반복</dt><dd>${dayTxt(b)}</dd></dl></div></section>
   ${b.total>0?`<section><h2>완독 예상</h2><div class="duo"><div><span class="mut">계획 기준 완독일</span><b>${pe?fmtYMD(pe):'–'}</b></div><div><span class="mut">${dd?'실제 완독일':'실제 진도 기준 예상일'}</span><b>${e1}</b><span class="mut">${e2}</span></div></div></section>`:''}
   <section><h2>단원별 진도</h2>${ch.length?`<table class="t"><thead><tr><th>단원</th><th class="n">범위</th><th class="hm" style="width:34%">진도</th><th class="n">상태</th></tr></thead><tbody>${ch.map(c=>{const n=c.to-c.from+1,k=Math.max(0,Math.min(c.to,p)-c.from+1);
@@ -1350,6 +1391,7 @@ function openProg(id){
   const b=book(id);openModal('완료 진도 수정',b.name,`<div class="mb"><div class="ln" style="margin-top:10px"><span>현재 완료</span>${stepper('p-v',progress(b),'/ '+uN(b,b.total),0)}</div></div>
     <div class="mf"><span class="sp"></span><button class="primary big" id="p-ok">저장</button></div>`,body=>{bindSteps(body);
     body.querySelector('#p-ok').onclick=()=>{const b=book(id),v=Math.min(b.total,Math.max(0,parseInt(body.querySelector('#p-v').value)||0));
+      if(b.pos){const lo=reached(b);if(v<lo){toast(`${uN(b,lo)}까지 한 기록이 있어 그보다 줄일 수 없어요`);return}b.startDone=v;save();closeModal();render();toast('저장했어요');return}
       b.startDone=v-S.tasks.filter(t=>t.bookId===id).reduce((a,t)=>a+(t.done||0),0);save();closeModal();render();toast('저장했어요')}});
 }
 function toggleFinish(id){
@@ -1360,7 +1402,7 @@ function toggleFinish(id){
   f.forEach(t=>{const s=srcOf(t);if(s)s.carriedTo=null});
   S.tasks=S.tasks.filter(t=>!f.includes(t));b.finishedOn=today();save();render();toast('완독으로 기록했어요');
 }
-/* 책 정보만 : 과목 · 이름 · 단위. 요일과 쪽수는 주간 표에서 넣는다 */
+/* 책 정보만 : 과목 · 이름 · 단위. 요일과 진도는 주간 표에서 넣는다 */
 function openBook(id){
   const b=id?book(id):null,v=b||{subjectId:S.subjects[0]?.id,name:'',unit:noAmt(S.subjects[0]?.id)?'활동':'페이지'};
   let act=v.unit==='활동',unitSet=!!b;
@@ -1370,6 +1412,7 @@ function openBook(id){
     <label>과목<select id="b-sub">${S.subjects.map(s=>`<option value="${s.id}" ${s.id===v.subjectId?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
     <label>교재 이름<input id="b-name" value="${esc(v.name)}" placeholder="예: 디딤돌 기본 3-1"></label>
     <label id="b-ul">진도 단위<select id="b-unit">${UNITS.map(u=>`<option ${u===unitName(v)?'selected':''}>${u}</option>`).join('')}</select></label>
+    <label id="b-tl"><span id="b-tn"></span><div class="tot"><input type="number" min="1" inputmode="numeric" id="b-total" value="${v.total>0?v.total:''}"><b id="b-tv"></b></div></label>
     <div id="b-act" class="uact"><span>진도 단위</span><div>분량 없음 <button type="button" id="b-amt">분량 넣기</button></div></div>
     <p class="note" id="b-dup" role="alert" hidden></p>
     ${b?`<div id="b-chs"><h4>단원별 범위 (선택)</h4><div id="b-ch">${(v.chapters||[]).map(chRow).join('')}</div><button id="b-chadd">단원 추가</button></div>
@@ -1377,9 +1420,11 @@ function openBook(id){
     <div class="mf">${b?'<button class="quiet" id="b-del">교재 지우기</button>':''}<span class="sp"></span><button id="b-cancel">취소</button><button class="primary big" id="b-save">${b?'저장':'등록'}</button></div>`,
   body=>{
     const $=q=>body.querySelector(q),ac=()=>isPlain($('#b-sub').value);
-    const unitUI=()=>{$('#b-ul').hidden=act||ac();$('#b-act').hidden=!act||ac();if(b)$('#b-chs').hidden=ac();$('#b-name').placeholder=ac()?'예: '+plainOf($('#b-sub').value).books[0]:'예: 디딤돌 기본 3-1'};unitUI();   // 숙제 · 학원은 단위를 묻지 않는다
+    const totUI=()=>{const u=$('#b-unit').value,n=parseInt($('#b-total').value)||0;$('#b-tn').textContent=(u==='페이지'?'총 쪽수':'총 회차')+' (선택)';$('#b-total').placeholder=u==='페이지'?'예: 120':'예: 36';$('#b-tv').textContent=n>0?totTxt({unit:u,total:n}):''};
+    $('#b-total').addEventListener('input',totUI);
+    const unitUI=()=>{totUI();$('#b-tl').hidden=$('#b-ul').hidden=act||ac();$('#b-act').hidden=!act||ac();if(b)$('#b-chs').hidden=ac();$('#b-name').placeholder=ac()?'예: '+plainOf($('#b-sub').value).books[0]:'예: 디딤돌 기본 3-1'};unitUI();   // 숙제 · 학원은 단위를 묻지 않는다
     const clear=()=>{$('#b-dup').hidden=true};
-    $('#b-unit').onchange=()=>{unitSet=true};
+    $('#b-unit').onchange=()=>{unitSet=true;if(b&&+$('#b-total').value===b.total)$('#b-total').value='';totUI()};   // 단위가 바뀌면 옛 전체 분량은 맞지 않는다
     $('#b-amt').onclick=()=>{act=false;unitSet=true;unitUI();$('#b-unit').focus()};
     $('#b-sub').onchange=()=>{clear();if(!unitSet)act=noAmt($('#b-sub').value);unitUI()};
     $('#b-name').addEventListener('input',clear);
@@ -1395,19 +1440,36 @@ function openBook(id){
     $('#b-cancel').onclick=closeModal;
     $('#b-save').onclick=()=>{
       const name=$('#b-name').value.trim(),sid=$('#b-sub').value;
-      let unit=act||ac()?'활동':$('#b-unit').value;if(b&&!act&&!ac()&&unit===unitName(b))unit=b.unit;   // 옛 단위의 저장값은 바꾸지 않는다
+      const unit=act||ac()?'활동':$('#b-unit').value,raw=$('#b-total'),n=unit==='활동'?0:parseInt(raw.value)||0;
       if(!name){toast('교재 이름을 넣어 주세요');$('#b-name').focus();return}
+      if(unit!=='활동'&&(n<0||raw.validity.badInput||(raw.value!==''&&!n))){toast('1보다 큰 숫자로 적어 주세요');raw.focus();return}
       const twin=b&&b.sample?null:findBook(sid,name,b);
       if(twin&&!b){
-        $('#b-dup').textContent=`«${twin.name}» 책은 이미 있어요. 요일과 쪽수는 주간 표의 ＋에서 넣어 주세요.`;$('#b-dup').hidden=false;return}
+        $('#b-dup').textContent=`«${twin.name}» 책은 이미 있어요. 요일과 진도는 주간 표의 ＋에서 넣어 주세요.`;$('#b-dup').hidden=false;return}
       if(twin&&!confirm(`«${twin.name}» 책이 이미 있어요. 한 권으로 합칠까요?\n계획과 기록은 모두 그대로 옮겨져요.`))return;
-      if(!b){newBook(sid,name,unit);save();closeModal();render();toast('등록했어요. 요일은 주간 표의 ＋에서 넣어요');return}
+      if(!b){setTotal(newBook(sid,name,unit),n);save();closeModal();render();toast('등록했어요. 요일은 주간 표의 ＋에서 넣어요');return}
+      const go=split=>{
+      const turned=unitName(b)!==unit;
+      if(n&&(turned||n!==b.total)){
+        const mine=S.tasks.filter(t=>t.bookId===b.id&&!t.blank&&(t.unit?unitName(t)===unit:!split)),set=t=>still(t)||t.kind!=='new'||t.date<today();
+        const lo=Math.max(0,split?0:b.startDone||0,...mine.filter(set).map(t=>t.to)),cut=split?0:mine.filter(t=>!set(t)&&t.from>=n).length;
+        if(n<lo){toast(`이미 ${uN({unit},lo)}까지 적혀 있어요. ${lo}보다 작게는 못 적어요`);raw.focus();return}
+        if(cut&&!confirm(`${totTxt({unit,total:n})}보다 뒤에 잡힌 계획 ${cut}개는 빠져요. 그대로 저장할까요?`))return;
+      }
       if(ac())flat(b);
       const chapters=ac()?b.chapters:[...body.querySelectorAll('.chrow')].map(r=>({name:r.querySelector('.c-n').value.trim(),from:parseInt(r.querySelector('.c-f').value),to:parseInt(r.querySelector('.c-t').value)})).filter(c=>c.name&&c.from>0&&c.to>=c.from);
-      if(b.unit!==unit)overTotal(b,Infinity);                 // 단위가 바뀌면 옛 전체 분량은 맞지 않는다
+      if(turned)overTotal(b,Infinity);                        // 단위가 바뀌면 옛 전체 분량은 맞지 않는다
+      if(split)splitUnit(b,unit);
       Object.assign(b,{subjectId:sid,name,unit,chapters,paused:$('#b-pause').checked});
+      if(unit!=='활동')setTotal(b,n);
       if(twin)mergeBooks([twin,b]);
       save();closeModal();render();toast(twin?'한 권으로 합쳤어요':'저장했어요')};
+      /* 쪽 ↔ 회차 : 이미 적은 숫자를 어떻게 볼지는 사람이 고른다 */
+      const nums=b.unit!=='활동'&&unit!=='활동'&&unitName(b)!==unit&&S.tasks.some(t=>t.bookId===b.id&&!t.unit&&!t.blank),sess=unit==='회차';
+      if(nums)ask(`진도를 ${sess?'회차':'쪽수'}로 바꿀까요?`,[[`이미 적은 ${sess?'쪽수':'회차'}가 있어요. 어떻게 할까요?`]],[
+        [sess?'1회부터 새로 세기':'쪽수를 새로 적기',sess?'지난 기록은 쪽수로 남고, 앞으로의 계획은 하루 1회씩 들어가요':'지난 기록은 회차로 남고, 앞으로의 계획은 책 이름만 남아요',()=>go(true)],
+        [`적은 숫자를 ${sess?'회차':'쪽수'}로 보기`,sess?'예: 5쪽 → 5회':'예: 5회 → 5쪽',()=>go(false)]]);
+      else go(false)};
   });
 }
 
@@ -1471,7 +1533,7 @@ function vSet(){
       ${used?'<span class="mut" style="font-size:13px">사용 중</span>':`<button class="quiet" data-act="subDel" data-id="${s.id}">지우기</button>`}</div>`}).join('')}
     <button data-act="subAdd" style="margin-top:8px">과목 추가</button></section>
   <section><h2>예시 데이터</h2>${has?'<button data-act="sampleClear">예시 데이터 지우기</button>':'<button data-act="sampleLoad">예시 데이터 불러오기</button>'}</section>
-  <section><h2>백업 · 복원</h2><div class="acts" style="flex-wrap:wrap"><button data-act="export">백업 파일 받기</button><button data-act="import">백업에서 복원</button>${localStorage.getItem(BKEY)?'<button data-act="oldCopy">책 합치기 전 백업 받기</button>':''}${localStorage.getItem(LKEY)?'<button data-act="oldLine">쪽수 다시 잇기 전 백업 받기</button>':''}${PLAIN.map(g=>localStorage.getItem(g.bk)?`<button data-act="oldPlain" data-g="${g.id}">«${g.name}»에 모으기 전 백업 받기</button>`:'').join('')}${localStorage.getItem(KKEY)?'<button data-act="oldKor" data-k="1">국어 나누기 전 백업 받기</button>':''}${localStorage.getItem(K2KEY)?'<button data-act="oldKor" data-k="2">국어 다시 모으기 전 백업 받기</button>':''}</div>
+  <section><h2>백업 · 복원</h2><div class="acts" style="flex-wrap:wrap"><button data-act="export">백업 파일 받기</button><button data-act="import">백업에서 복원</button>${localStorage.getItem(BKEY)?'<button data-act="oldCopy">책 합치기 전 백업 받기</button>':''}${localStorage.getItem(LKEY)?'<button data-act="oldLine">쪽수 다시 잇기 전 백업 받기</button>':''}${PLAIN.map(g=>localStorage.getItem(g.bk)?`<button data-act="oldPlain" data-g="${g.id}">«${g.name}»에 모으기 전 백업 받기</button>`:'').join('')}${localStorage.getItem(KKEY)?'<button data-act="oldKor" data-k="1">국어 나누기 전 백업 받기</button>':''}${localStorage.getItem(K2KEY)?'<button data-act="oldKor" data-k="2">국어 다시 모으기 전 백업 받기</button>':''}${localStorage.getItem(SKEY)?'<button data-act="oldSess">회차로 바꾸기 전 백업 받기</button>':''}</div>
     <p class="mut" style="font-size:13px">기록은 이 기기의 브라우저에만 저장돼요. 가끔 백업해 두세요.</p>
     <button class="quiet" data-act="reset" style="margin-left:-8px">전체 초기화</button></section>`;
 }
@@ -1620,6 +1682,7 @@ const ACT={
   oldLine:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([localStorage.getItem(LKEY)||''],{type:'application/json'}));a.download='학습관리-쪽수잇기전-백업.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)},
   oldPlain:el=>{const g=PLAIN.find(g=>g.id===el.dataset.g);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([localStorage.getItem(g.bk)||''],{type:'application/json'}));a.download=`학습관리-${g.name}모으기전-백업.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)},
   oldKor:el=>{const two=el.dataset.k==='2',a=document.createElement('a');a.href=URL.createObjectURL(new Blob([localStorage.getItem(two?K2KEY:KKEY)||''],{type:'application/json'}));a.download=`학습관리-국어${two?'다시모으기전':'나누기전'}-백업.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)},
+  oldSess:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([localStorage.getItem(SKEY)||''],{type:'application/json'}));a.download='학습관리-회차로바꾸기전-백업.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)},
   editBook:el=>openBook(el.dataset.id),
   bookOpen:el=>{U.book=el.dataset.id;render();scrollTo(0,0)},
   bookBack:()=>{U.book=null;render();scrollTo(0,0)},
@@ -1641,7 +1704,7 @@ const ACT={
       if(!d||!d.ver||!Array.isArray(d.tasks)||!Array.isArray(d.books)){alert('이 앱의 백업 파일이 아니에요');return}
       if(!confirm(`백업(교재 ${d.books.length}권 · 계획/기록 ${d.tasks.length}건${Array.isArray(d.memos)?` · 메모 ${d.memos.length}개`:''})으로 지금 데이터를 바꿀까요?`))return;
       if(!Array.isArray(d.memos)){d.memos=S.memos;d.memoV=S.memoV}   // 메모가 생기기 전 백업이면 지금 메모를 그대로 둔다
-      S=d;addSubjects(S);save();tidy();gather();U.book=null;render();toast('백업에서 되살렸어요')})};i.click()},
+      S=d;addSubjects(S);save();toSess();tidy();gather();U.book=null;render();toast('백업에서 되살렸어요')})};i.click()},
   reset:()=>{if(!confirm('모든 교재·계획·기록·메모를 지울까요? 되돌릴 수 없어요.'))return;if(!confirm('정말 전부 지울까요? 먼저 백업을 받아 두시길 권해요.'))return;S=blank();S.memoV=1;gather();U.book=null;save();render();toast('초기화했어요')},
 };
 const CHG={
@@ -1655,16 +1718,17 @@ const CHG={
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.tagName==='INPUT'||el.tagName==='SELECT')return;const f=ACT[el.dataset.act];if(f){e.preventDefault();f(el,e)}});
 document.addEventListener('change',e=>{const el=e.target,f=el.dataset&&CHG[el.dataset.act];if(f)f(el)});
 document.addEventListener('input',e=>{const a=e.target.dataset?.act;if(a==='memoTitle')typeMemo('title',e.target.value);else if(a==='memoBody'){typeMemo('body',e.target.value);growMemo()}});
-window.addEventListener('storage',e=>{if(e.key===KEY){S=load();tidy();gather();seedMemo();render()}});   // 다른 탭에서 바꾸면 같이 갱신
+window.addEventListener('storage',e=>{if(e.key===KEY){S=load();toSess();tidy();gather();seedMemo();render()}});   // 다른 탭에서 바꾸면 같이 갱신
 window.addEventListener('beforeprint',()=>{if(U.tab==='week'&&!document.body.classList.contains('paper')){const h=weekSheet(U.ws);if(h)setPaper(h)}});   // 브라우저 메뉴로 인쇄해도 같은 종이
 window.addEventListener('resize',()=>{if(U.tab==='week')fitNames();if(U.tab==='memo')growMemo()});
-const joined=tidy(),gathered=gather();
+const sess=toSess(),joined=tidy(),gathered=gather();
 seedMemo();
 render();
 if(korMsg)toast(korMsg);
 else if(gathered)toast('피아노 · 미술 같은 과목을 «학원» 하나로 모았어요. 기록은 그대로예요');
 else if(relined)toast('쪽수를 날짜 순서대로 다시 이었어요. 기록은 그대로예요');
 else if(joined)toast(`겹친 책 ${joined}권을 한 권으로 합쳤어요. 기록은 그대로예요`);
+else if(sess)toast('«차시»를 «회차»로 바꿨어요. 기록은 그대로예요');
 </script>
 </body>
 </html>
