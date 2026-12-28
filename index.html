@@ -217,11 +217,21 @@ section{margin-top:32px}
 #toast.on{opacity:1}
 .po,.sm{display:none}
 
+/* 메모 */
+.memos,.memo{max-width:760px}
+.memos>button{display:block;width:100%;text-align:left;padding:14px 16px;border-color:var(--line);border-radius:10px;margin-bottom:10px}
+.memos b{display:block;font-size:18px;line-height:1.4;overflow-wrap:anywhere}
+.memos p{margin:4px 0 6px;font-size:15px;line-height:1.55;color:#4b5563;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.memos small{font-size:13px;color:var(--mut)}
+.memo input{font-size:20px;font-weight:700;padding:12px 14px}
+.memo textarea{font-size:18px;line-height:1.65;padding:14px;margin-top:10px;min-height:52vh;resize:none;overflow:hidden}
+.memo p{margin:8px 2px 0;font-size:13px}
+
 @media (max-width:820px){
   .app{display:block}
   .side{position:sticky;top:0;height:auto;z-index:20;padding:0;border-right:none;border-bottom:1px solid var(--line);background:#fff}
   .brand{padding:10px 14px 4px}.brand small{display:inline;margin-left:6px}
-  #tabs{display:grid;grid-template-columns:repeat(5,1fr)}
+  #tabs{display:grid;grid-template-columns:repeat(6,1fr)}
   #tabs button{text-align:center;padding:10px 0;margin:0;border-radius:0}
   #tabs button.on{background:none;box-shadow:inset 0 -2px 0 var(--ink)}
   #tabs .s{display:inline}#tabs .f{display:none}
@@ -369,6 +379,7 @@ section{margin-top:32px}
     <button data-act="tab" data-tab="books"><span class="f">교재 관리</span><span class="s">교재</span></button>
     <button data-act="tab" data-tab="ana"><span class="f">학습 분석</span><span class="s">분석</span></button>
     <button data-act="tab" data-tab="set"><span class="f">설정</span><span class="s">설정</span></button>
+    <button data-act="tab" data-tab="memo"><span class="f">메모</span><span class="s">메모</span></button>
   </nav>
   <div id="sampleBar" hidden></div>
 </header>
@@ -399,7 +410,7 @@ const KOR=['글쓰기 · 독해 · 어휘','#e5534b'],KKEY=KEY+'-before-korean',
 const DEFAULT_SUBJECTS=[EXTRA_SUBJECTS[0],KOR,['수학','#2f81f7'],['영어','#8957e5'],['사회','#c98a00'],['과학','#2da44e']];   // «숙제» · «학원»은 gather() 가 더한다
 
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
-function blank(){return {ver:1,subjV:2,planV:2,putV:1,korV:2,settings:{child:''},subjects:DEFAULT_SUBJECTS.map(([n,c])=>({id:uid(),name:n,color:c})),books:[],tasks:[]}}
+function blank(){return {ver:1,subjV:2,planV:2,putV:1,korV:2,settings:{child:''},subjects:DEFAULT_SUBJECTS.map(([n,c])=>({id:uid(),name:n,color:c})),books:[],tasks:[],memos:[]}}
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.ver&&Array.isArray(s.tasks)){if(addSubjects(s))try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}return s}}catch(e){}return blank()}
 /* 전에 저장된 데이터에 새 기본 과목을 한 번만 더한다 (나중에 지운 과목은 되살리지 않음) */
 function addSubjects(s){
@@ -868,7 +879,8 @@ function render(){
   document.getElementById('childName').textContent=who();
   const sb=document.getElementById('sampleBar');sb.hidden=!S.books.some(b=>b.sample);
   sb.innerHTML='예시 데이터 포함 · '+(S.books.some(b=>b.sample&&b.name===OLD_SAMPLE)?'<button data-act="sampleSwap">내 주간표로 바꾸기</button> · ':'')+'<button data-act="sampleClear">예시 지우기</button>';
-  document.getElementById('view').innerHTML=({month:vMonth,week:vWeek,books:vBooks,ana:vAna,set:vSet}[U.tab]||vWeek)();
+  document.getElementById('view').innerHTML=({month:vMonth,week:vWeek,books:vBooks,ana:vAna,set:vSet,memo:vMemo}[U.tab]||vWeek)();
+  if(U.tab==='memo')growMemo();
   if(U.tab==='week')fitNames();
 }
 function welcome(){
@@ -1464,6 +1476,59 @@ function vSet(){
     <button class="quiet" data-act="reset" style="margin-left:-8px">전체 초기화</button></section>`;
 }
 
+/* ───────── 메모 ───────── */
+/* S.memos = [{id,title,body,at}] (at = 마지막으로 고친 때). U.memo = 열어 둔 메모 id, 'new' = 아직 한 글자도 안 적은 새 메모 */
+const FIRST_MEMO=`국어·독해 및 기타 교재
+- 한문장 정리의 힘 (실전 1권, 2~3학년 / 20회 중 15회)
+- 초등 4문장 글쓰기 (속담편 / 25회 중 23회)
+- 독해 난이도 조절: 어려워할 경우 '용선생 추론독해 초등국어 2단계' (주 1회 → 주 2회 변경 가능)
+- 현행 마무리: 민점왕 | 독해 완료 시 (중학문장) < 빠작 비문학 연계
+
+기타 알림
+- 영어: 매일 원서 읽기 + 교재 숙제 + 영상 시청
+- 도서관: 토요일/일요일 (교과 수록 도서 및 추천 도서)
+
+주간 학습 목표 (목표 횟수)
+- 사회 1회 | 과학 1회 | 독해 3회 | 글쓰기 1회 | 어휘 1회
+- 한자 1회 | 수학 4회 | 연산 5회 | 사고력 1회
+
+수학 교재 및 진도
+- 교과선행: 따풀 개념원리 + 디딤돌
+- 현행: 디딤돌
+- 연산: 쎈 2-2, 원리셈 1~2학년 (2월부터 쎈 3-1)`;
+/* 한 번만 : 메모가 하나도 없으면 첫 메모를 넣는다 (지운 뒤에는 되살리지 않음) */
+function seedMemo(){
+  if(S.memoV)return;
+  if(!Array.isArray(S.memos))S.memos=[];
+  if(!S.memos.length)S.memos.push({id:uid(),title:'학습 메모',body:FIRST_MEMO,at:Date.now()});
+  S.memoV=1;save();
+}
+const memoOf=id=>S.memos.find(m=>m.id===id);
+const memoAt=m=>{const d=new Date(m.at);return `${fmtK(ds(d))} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+function vMemo(){
+  const m=U.memo==='new'?{title:'',body:''}:memoOf(U.memo);
+  if(m)return `<div class="memo"><div class="bar"><button class="big" data-act="memoBack">‹ 목록</button><button class="quiet" data-act="memoDel">지우기</button></div>
+    <input data-act="memoTitle" value="${esc(m.title)}" placeholder="제목" aria-label="메모 제목" autocomplete="off">
+    <textarea data-act="memoBody" placeholder="여기에 적어 주세요" aria-label="메모 내용">\n${esc(m.body)}</textarea>
+    <p class="mut">적는 대로 저절로 저장돼요.</p></div>`;
+  U.memo=null;
+  const ms=[...S.memos].sort((a,b)=>b.at-a.at);
+  return `<div class="memos"><div class="bar"><h1>메모</h1><button class="primary big" data-act="memoNew">＋ 새 메모</button></div>
+    ${ms.map(m=>{const t=m.title.trim(),x=m.body.trim();return `<button data-act="memoOpen" data-id="${esc(m.id)}"><b>${esc(t||'제목 없는 메모')}</b>${x?`<p>${esc(x)}</p>`:''}<small>${memoAt(m)}</small></button>`}).join('')||'<p class="mut">아직 메모가 없어요. «새 메모»를 눌러 적어 보세요.</p>'}</div>`;
+}
+/* 적은 만큼 칸이 길어진다. 줄이지는 않아서 적는 동안 화면이 튀지 않는다 */
+function growMemo(){const el=document.querySelector('.memo textarea');if(el&&el.scrollHeight>el.clientHeight)el.style.height=el.scrollHeight+2+'px'}
+function typeMemo(k,v){
+  let m=memoOf(U.memo);
+  if(!m){m={id:uid(),title:'',body:''};S.memos.push(m);U.memo=m.id}
+  m[k]=v;m.at=Date.now();save();
+}
+function delMemo(){
+  const m=memoOf(U.memo);
+  if(!m){U.memo=null;render();return}
+  ask('이 메모를 지울까요?',[[m.title.trim()||'제목 없는 메모'],['지우면 되돌릴 수 없어요.',1]],[['지우기','',()=>{S.memos=S.memos.filter(x=>x!==m);U.memo=null;save();render();scrollTo(0,0);toast('메모를 지웠어요')}]]);
+}
+
 /* ───────── 예시 데이터 ───────── */
 /* 손으로 쓴 주간표 그대로. w = 요일별 [시작, 끝] (0=월) */
 const OLD_SAMPLE='수학 기본서 3-1';
@@ -1528,7 +1593,7 @@ function swapSample(){
 
 /* ───────── 이벤트 ───────── */
 const ACT={
-  tab:el=>{U.tab=el.dataset.tab;U.book=null;try{sessionStorage.setItem('haksup-tab',U.tab)}catch(e){}render();scrollTo(0,0)},
+  tab:el=>{U.tab=el.dataset.tab;U.book=U.memo=null;try{sessionStorage.setItem('haksup-tab',U.tab)}catch(e){}render();scrollTo(0,0)},
   wk:el=>{const n=+el.dataset.n;U.ws=n?addD(U.ws,n):wkStart(today());render()},
   auto:()=>{const n=autoAssign(U.ws);save();render();toast(n?`${n}건을 채웠어요`:'새로 채울 계획이 없어요 (이미 있거나, 매주 반복하는 계획이 없어요)')},
   copy:()=>{const n=copyPrev(U.ws);save();render();toast(n?`지난주 계획 ${n}건을 복사했어요 (범위는 이어서)`:'복사할 지난주 신규 계획이 없어요')},
@@ -1566,13 +1631,18 @@ const ACT={
   sampleSwap:()=>swapSample(),
   subAdd:()=>{S.subjects.push({id:uid(),name:'새 과목',color:'#6e7781'});save();render()},
   subDel:el=>{if(S.books.some(b=>b.subjectId===el.dataset.id))return;if(!confirm('이 과목을 지울까요?'))return;S.subjects=S.subjects.filter(s=>s.id!==el.dataset.id);save();render()},
+  memoNew:()=>{U.memo='new';render();scrollTo(0,0);document.querySelector('.memo input').focus()},
+  memoOpen:el=>{U.memo=el.dataset.id;render();scrollTo(0,0)},
+  memoBack:()=>{U.memo=null;render();scrollTo(0,0)},
+  memoDel:delMemo,
   export:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download=`학습관리-백업-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)},
   import:()=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(!f)return;f.text().then(txt=>{
       let d;try{d=JSON.parse(txt)}catch(e){alert('백업 파일을 읽지 못했어요');return}
       if(!d||!d.ver||!Array.isArray(d.tasks)||!Array.isArray(d.books)){alert('이 앱의 백업 파일이 아니에요');return}
-      if(!confirm(`백업(교재 ${d.books.length}권 · 계획/기록 ${d.tasks.length}건)으로 지금 데이터를 바꿀까요?`))return;
+      if(!confirm(`백업(교재 ${d.books.length}권 · 계획/기록 ${d.tasks.length}건${Array.isArray(d.memos)?` · 메모 ${d.memos.length}개`:''})으로 지금 데이터를 바꿀까요?`))return;
+      if(!Array.isArray(d.memos)){d.memos=S.memos;d.memoV=S.memoV}   // 메모가 생기기 전 백업이면 지금 메모를 그대로 둔다
       S=d;addSubjects(S);save();tidy();gather();U.book=null;render();toast('백업에서 되살렸어요')})};i.click()},
-  reset:()=>{if(!confirm('모든 교재·계획·기록을 지울까요? 되돌릴 수 없어요.'))return;if(!confirm('정말 전부 지울까요? 먼저 백업을 받아 두시길 권해요.'))return;S=blank();gather();U.book=null;save();render();toast('초기화했어요')},
+  reset:()=>{if(!confirm('모든 교재·계획·기록·메모를 지울까요? 되돌릴 수 없어요.'))return;if(!confirm('정말 전부 지울까요? 먼저 백업을 받아 두시길 권해요.'))return;S=blank();S.memoV=1;gather();U.book=null;save();render();toast('초기화했어요')},
 };
 const CHG={
   place:el=>{if(!el.value)return;const t=task(el.dataset.id),n=t&&carry(t,el.value);if(!n)return;save();render();toast(`${fmtMDW(n.date)}에 ${uN(tb(n),amt(n))} 배치했어요`)},
@@ -1584,10 +1654,12 @@ const CHG={
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.tagName==='INPUT'||el.tagName==='SELECT')return;const f=ACT[el.dataset.act];if(f){e.preventDefault();f(el,e)}});
 document.addEventListener('change',e=>{const el=e.target,f=el.dataset&&CHG[el.dataset.act];if(f)f(el)});
-window.addEventListener('storage',e=>{if(e.key===KEY){S=load();tidy();gather();render()}});   // 다른 탭에서 바꾸면 같이 갱신
+document.addEventListener('input',e=>{const a=e.target.dataset?.act;if(a==='memoTitle')typeMemo('title',e.target.value);else if(a==='memoBody'){typeMemo('body',e.target.value);growMemo()}});
+window.addEventListener('storage',e=>{if(e.key===KEY){S=load();tidy();gather();seedMemo();render()}});   // 다른 탭에서 바꾸면 같이 갱신
 window.addEventListener('beforeprint',()=>{if(U.tab==='week'&&!document.body.classList.contains('paper')){const h=weekSheet(U.ws);if(h)setPaper(h)}});   // 브라우저 메뉴로 인쇄해도 같은 종이
-window.addEventListener('resize',()=>{if(U.tab==='week')fitNames()});
+window.addEventListener('resize',()=>{if(U.tab==='week')fitNames();if(U.tab==='memo')growMemo()});
 const joined=tidy(),gathered=gather();
+seedMemo();
 render();
 if(korMsg)toast(korMsg);
 else if(gathered)toast('피아노 · 미술 같은 과목을 «학원» 하나로 모았어요. 기록은 그대로예요');
